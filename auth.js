@@ -1,0 +1,334 @@
+/* ============================================================
+   PAYTRACK CRM — auth.js
+   Shared: state, storage, session, branch context, helpers.
+   Loaded by both login.html and index.html.
+   ============================================================ */
+
+var state = {
+  branches: [],
+  users: [],
+  employees: [],
+  attendance: [],
+  leaves: [],
+  deductionTypes: [],
+  employeeDeductions: [],
+  payrollHistory: [],
+  importBatches: [],
+  logs: [],
+  settings: { theme: 'light', currency: '₱', grace: 0, absentRule: 'full_day', company: '' }
+};
+var STORE_KEY = 'paytrack_crm_v3';
+var SESSION_KEY = 'paytrack_session';
+
+/* Leave types (extensible) */
+var LEAVE_TYPES = [
+  { id: 'paid',   label: 'Paid Leave' },
+  { id: 'unpaid', label: 'Unpaid Leave' }
+];
+var LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
+
+/* ---------- UTILITIES ---------- */
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function pad2(s) { s = String(s); return s.length < 2 ? '0' + s : s; }
+function cur$() { return state.settings.currency || '₱'; }
+function fmt$(n) { return cur$() + (Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function fmtN(n) { return (Number(n) || 0).toFixed(2); }
+function grace() { return parseInt(state.settings.grace, 10) || 0; }
+function timeToMins(t) { if (!t) return null; var p = t.split(':'); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
+function shiftHrs(si, so) { var d = (timeToMins(so) || 0) - (timeToMins(si) || 0); return d / 60 || 8; }
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fmtDate(d) { if (!d) return '—'; var p = d.split('-'); return MONTHS[parseInt(p[1], 10) - 1] + ' ' + parseInt(p[2], 10) + ', ' + p[0]; }
+function today() { return new Date().toISOString().split('T')[0]; }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function initials(name) {
+  if (!name) return '?';
+  var parts = name.split(' '), out = '';
+  for (var i = 0; i < parts.length && out.length < 2; i++) if (parts[i]) out += parts[i][0];
+  return out.toUpperCase();
+}
+
+/* ---------- STORAGE ---------- */
+function saveState() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+  catch (e) { console.error('[PayTrack] saveState', e); }
+}
+function loadState() {
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      var p = JSON.parse(raw);
+      if (p) {
+        state.branches = p.branches || [];
+        state.users = p.users || [];
+        state.employees = p.employees || [];
+        state.attendance = p.attendance || [];
+        state.leaves = p.leaves || [];
+        state.deductionTypes = p.deductionTypes || [];
+        state.employeeDeductions = p.employeeDeductions || [];
+        state.payrollHistory = p.payrollHistory || [];
+        state.importBatches = p.importBatches || [];
+        state.logs = p.logs || [];
+        state.settings = p.settings || state.settings;
+      }
+    }
+  } catch (e) { console.error('[PayTrack] loadState', e); }
+  if (!state.settings) state.settings = { theme: 'light', currency: '₱', grace: 0, absentRule: 'full_day', company: '' };
+  if (!state.settings.theme) state.settings.theme = 'light';
+  if (!state.settings.currency) state.settings.currency = '₱';
+
+  // Self-heal: reseed if admin or branches are missing
+  var hasAdmin = false;
+  for (var i = 0; i < state.users.length; i++) {
+    if (state.users[i].username === 'admin' && state.users[i].role === 'admin' && state.users[i].password) { hasAdmin = true; break; }
+  }
+  if (!hasAdmin || !state.branches.length) {
+    console.warn('[PayTrack] seeding demo. users:', state.users.length, 'branches:', state.branches.length);
+    seedFresh();
+  }
+}
+
+function seedFresh() {
+  var bA = uid(), bB = uid();
+  state.branches = [
+    { id: bA, name: 'Branch A', location: 'Main Office', status: 'active', createdAt: new Date().toISOString() },
+    { id: bB, name: 'Branch B', location: 'Second Office', status: 'active', createdAt: new Date().toISOString() }
+  ];
+  state.users = [
+    { id: uid(), name: 'System Admin', username: 'admin', password: 'admin123', role: 'admin', branchId: null, status: 'active', createdAt: new Date().toISOString() },
+    { id: uid(), name: 'Branch A Manager', username: 'branchA', password: 'branchA123', role: 'branch', branchId: bA, status: 'active', createdAt: new Date().toISOString() },
+    { id: uid(), name: 'Branch B Manager', username: 'branchB', password: 'branchB123', role: 'branch', branchId: bB, status: 'active', createdAt: new Date().toISOString() }
+  ];
+
+  var dtLate   = { name: 'Late',         description: '', method: 'attendance_late',   recurring: true, active: true, rate: 0 };
+  var dtUT     = { name: 'Undertime',    description: '', method: 'attendance_ut',     recurring: true, active: true, rate: 0 };
+  var dtAbsent = { name: 'Absence',      description: '', method: 'attendance_absent', recurring: true, active: true, rate: 0 };
+  var dtCash   = { name: 'Cash Advance', description: '', method: 'fixed',             recurring: true, active: true, rate: 0 };
+  var dtBond   = { name: 'Cash Bond',    description: '', method: 'fixed',             recurring: true, active: true, rate: 0 };
+
+  function stamp(base, bid) {
+    var c = JSON.parse(JSON.stringify(base));
+    c.id = uid(); c.branchId = bid;
+    return c;
+  }
+  state.deductionTypes = [
+    stamp(dtLate, bA), stamp(dtUT, bA), stamp(dtAbsent, bA), stamp(dtCash, bA), stamp(dtBond, bA),
+    stamp(dtLate, bB), stamp(dtUT, bB), stamp(dtAbsent, bB), stamp(dtCash, bB), stamp(dtBond, bB)
+  ];
+
+  var now = new Date(), y = now.getFullYear(), m = pad2(now.getMonth() + 1);
+  var base = now.getDate() <= 15 ? (y + '-' + m + '-01') : (y + '-' + m + '-16');
+  function d(n) { var dt = new Date(base); dt.setDate(dt.getDate() + n); return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); }
+
+  var e1 = uid(), e2 = uid(), e3 = uid();
+  state.employees = [
+    { id: e1, branchId: bA, empId: 'EMP-0001', biometricId: '1042', name: 'Maria Santos', position: 'Senior Associate', department: 'Operations', contact: '09171234567', status: 'active', type: 'regular', dailyRate: 620, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 800, philHealth: 400, pagIbig: 200, createdAt: new Date().toISOString() },
+    { id: e2, branchId: bA, empId: 'EMP-0002', biometricId: '1043', name: 'Jose Reyes', position: 'Manager', department: 'Management', contact: '09181234567', status: 'active', type: 'exempt', dailyRate: 750, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 1000, philHealth: 500, pagIbig: 200, createdAt: new Date().toISOString() },
+    { id: e3, branchId: bA, empId: 'EMP-0003', biometricId: '1044', name: 'Ana Cruz', position: 'Associate', department: 'Operations', contact: '09191234567', status: 'active', type: 'regular', dailyRate: 580, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 700, philHealth: 350, pagIbig: 200, createdAt: new Date().toISOString() }
+  ];
+  state.attendance = [
+    { id: uid(), branchId: bA, empId: e1, date: d(0), dayStatus: 'present', bioStatus: 'complete', timeIn: '08:12', timeOut: '17:00', late: 12, ut: 0, ot: 0, holiday: 'none', notes: '', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() },
+    { id: uid(), branchId: bA, empId: e1, date: d(1), dayStatus: 'present', bioStatus: 'out_only', timeIn: '', timeOut: '17:00', late: 0, ut: 0, ot: 2, holiday: 'none', notes: 'Forgot bio-in', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() },
+    { id: uid(), branchId: bA, empId: e2, date: d(0), dayStatus: 'present', bioStatus: 'no_bio', timeIn: '08:00', timeOut: '17:00', late: 0, ut: 0, ot: 0, holiday: 'none', notes: '', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() },
+    { id: uid(), branchId: bA, empId: e3, date: d(0), dayStatus: 'present', bioStatus: 'complete', timeIn: '08:00', timeOut: '17:00', late: 0, ut: 0, ot: 0, holiday: 'none', notes: '', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() },
+    { id: uid(), branchId: bA, empId: e3, date: d(1), dayStatus: 'absent', bioStatus: 'no_bio', timeIn: '', timeOut: '', late: 0, ut: 0, ot: 0, holiday: 'none', notes: 'No show', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() }
+  ];
+  saveState();
+}
+
+/* ---------- SESSION ---------- */
+function getSession() {
+  try { var s = sessionStorage.getItem(SESSION_KEY); return s ? JSON.parse(s) : null; }
+  catch (e) { return null; }
+}
+function setSession(s) { sessionStorage.setItem(SESSION_KEY, JSON.stringify(s)); }
+function clearSession() { sessionStorage.removeItem(SESSION_KEY); }
+
+function currentUser() {
+  var s = getSession();
+  if (!s) return null;
+  for (var i = 0; i < state.users.length; i++) if (state.users[i].id === s.userId) return state.users[i];
+  return null;
+}
+
+function isAdmin() { var u = currentUser(); return !!(u && u.role === 'admin'); }
+function requireAdmin() {
+  if (!isAdmin()) { toast('Access denied. Admin only.', 'red'); return false; }
+  return true;
+}
+
+/* ---------- BRANCH CONTEXT ---------- */
+function getBranchContext() {
+  var s = getSession(); if (!s) return null;
+  var u = currentUser(); if (!u) return null;
+  if (u.role === 'admin') return s.currentBranchId || 'all';
+  return u.branchId;
+}
+function setBranchContext(bid) {
+  var u = currentUser();
+  if (!u || u.role !== 'admin') return;
+  var s = getSession() || {};
+  s.currentBranchId = bid;
+  setSession(s);
+}
+function canAccessBranch(bid) {
+  var u = currentUser(); if (!u) return false;
+  if (u.role === 'admin') return true;
+  return u.branchId === bid;
+}
+function q(items) {
+  var ctx = getBranchContext();
+  if (ctx === 'all' || ctx === null) return items.slice();
+  return items.filter(function (x) { return x.branchId === ctx; });
+}
+
+function scopedEmployees() { return q(state.employees); }
+function scopedAttendance() { return q(state.attendance); }
+function scopedDeductionTypes() { return q(state.deductionTypes); }
+function scopedEmployeeDeductions() { return q(state.employeeDeductions); }
+function scopedImportBatches() { return q(state.importBatches); }
+function scopedLeaves() {
+  var u = currentUser();
+  if (!u) return [];
+  if (u.role === 'admin') {
+    var ctx = getBranchContext();
+    if (ctx === 'all') return state.leaves.slice();
+    return state.leaves.filter(function (l) { return l.branchId === ctx; });
+  }
+  return state.leaves.filter(function (l) { return l.branchId === u.branchId; });
+}
+function scopedLogs() {
+  var u = currentUser();
+  if (!u) return [];
+  if (u.role === 'admin') {
+    var ctx = getBranchContext();
+    if (ctx === 'all') return state.logs.slice();
+    return state.logs.filter(function (l) { return l.branchId === ctx; });
+  }
+  return state.logs.filter(function (l) { return l.branchId === u.branchId; });
+}
+
+function getBranchById(id) { for (var i = 0; i < state.branches.length; i++) if (state.branches[i].id === id) return state.branches[i]; return null; }
+function getBranchName(id) { var b = getBranchById(id); return b ? b.name : '—'; }
+function getEmployee(id) { for (var i = 0; i < state.employees.length; i++) if (state.employees[i].id === id) return state.employees[i]; return null; }
+function getDeductionType(id) { for (var i = 0; i < state.deductionTypes.length; i++) if (state.deductionTypes[i].id === id) return state.deductionTypes[i]; return null; }
+
+/* ---------- LEAVE HELPERS ---------- */
+function getPaidLeaveDates(empId) {
+  var out = {};
+  for (var i = 0; i < state.leaves.length; i++) {
+    var l = state.leaves[i];
+    if (l.empId !== empId) continue;
+    if (l.status !== 'approved') continue;
+    if (l.leaveType !== 'paid') continue;
+    var d = new Date(l.startDate + 'T00:00:00');
+    var end = new Date(l.endDate + 'T00:00:00');
+    while (d <= end) {
+      var key = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      out[key] = true;
+      d.setDate(d.getDate() + 1);
+    }
+  }
+  return out;
+}
+function getLeaveDates(empId) {
+  var out = {};
+  for (var i = 0; i < state.leaves.length; i++) {
+    var l = state.leaves[i];
+    if (l.empId !== empId) continue;
+    if (l.status === 'rejected' || l.status === 'cancelled') continue;
+    var d = new Date(l.startDate + 'T00:00:00');
+    var end = new Date(l.endDate + 'T00:00:00');
+    while (d <= end) {
+      var key = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      out[key] = l;
+      d.setDate(d.getDate() + 1);
+    }
+  }
+  return out;
+}
+function calcLeaveDays(start, end) {
+  if (!start || !end) return 0;
+  var d1 = new Date(start + 'T00:00:00');
+  var d2 = new Date(end + 'T00:00:00');
+  if (d2 < d1) return 0;
+  return Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
+}
+
+/* ---------- PERIODS ---------- */
+function getPeriods() {
+  var now = new Date(), periods = [];
+  for (var y = now.getFullYear(); y >= now.getFullYear() - 2; y--) {
+    for (var m = 11; m >= 0; m--) {
+      var mm = pad2(m + 1);
+      var last = new Date(y, m + 1, 0).getDate();
+      periods.push({ id: y + '-' + mm + '-2', label: MONTHS[m] + ' 16–' + last + ', ' + y, start: y + '-' + mm + '-16', end: y + '-' + mm + '-' + pad2(last) });
+      periods.push({ id: y + '-' + mm + '-1', label: MONTHS[m] + ' 1–15, ' + y, start: y + '-' + mm + '-01', end: y + '-' + mm + '-15' });
+    }
+  }
+  return periods;
+}
+function curPeriodId() {
+  var n = new Date(), m = pad2(n.getMonth() + 1);
+  return n.getFullYear() + '-' + m + '-' + (n.getDate() <= 15 ? '1' : '2');
+}
+function getPeriodById(id) { var ps = getPeriods(); for (var i = 0; i < ps.length; i++) if (ps[i].id === id) return ps[i]; return null; }
+
+/* ---------- THEME ---------- */
+function applyTheme() {
+  var t = state.settings.theme || 'light';
+  if (t === 'dark') document.documentElement.classList.add('dark');
+  else document.documentElement.classList.remove('dark');
+  var icon = document.getElementById('themeIcon');
+  var label = document.getElementById('themeLabel');
+  if (icon && label) {
+    if (t === 'dark') { icon.textContent = '☀️'; label.textContent = 'Light Mode'; }
+    else { icon.textContent = '🌙'; label.textContent = 'Dark Mode'; }
+  }
+}
+function toggleTheme() {
+  state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+  saveState(); applyTheme();
+}
+
+/* ---------- ACTIVITY LOG ----------
+   Only meaningful USER actions. Never logs page views, renders,
+   filters, or other UI noise.
+   Structure: { id, ts, userId, userName, userRole, branchId,
+                action, entityType, entityId, description, metadata }
+   Actions: LOGIN | LOGOUT | LOGIN_FAILED
+            CREATE | UPDATE | DELETE
+            APPROVE | REJECT | CANCEL
+            IMPORT | REVERT | FINALIZE | EXPORT
+   ---------------------------------- */
+function addLog(action, entityType, entityId, description, metadata) {
+  var u = currentUser();
+  var ctx = getBranchContext();
+  var branchId = null;
+  if (u && u.role === 'admin') {
+    branchId = (ctx && ctx !== 'all') ? ctx : null;
+  } else if (u) {
+    branchId = u.branchId;
+  }
+  var entry = {
+    id: uid(),
+    ts: new Date().toISOString(),
+    userId: u ? u.id : null,
+    userName: u ? u.name : 'system',
+    userRole: u ? u.role : null,
+    branchId: branchId,
+    action: action,
+    entityType: entityType || null,
+    entityId: entityId || null,
+    description: description || '',
+    metadata: metadata || null
+  };
+  state.logs.unshift(entry);
+  if (state.logs.length > 1000) state.logs = state.logs.slice(0, 1000);
+  saveState();
+  var b = document.getElementById('logBadge');
+  if (b) b.textContent = scopedLogs().length;
+}
