@@ -7,38 +7,38 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="theme.js?v=11"></script>
-<link rel="stylesheet" href="theme.css?v=11">
+<script src="theme.js?v=14"></script>
+<link rel="stylesheet" href="theme.css?v=14">
 </head>
-<body class="text-slate-800 dark:text-slate-100" style="background: var(--canvas)">
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
 
 <div class="min-h-screen flex flex-col">
-  <header class="px-6 sm:px-10 h-20 flex items-center gap-3">
-    <div class="w-10 h-10 rounded-2xl icon-tile text-[17px] font-semibold">₱</div>
+  <header class="px-6 sm:px-10 h-16 flex items-center gap-2.5">
+    <div class="w-7 h-7 rounded-md bg-slate-900 dark:bg-white text-white dark:text-slate-900 grid place-items-center text-[14px] font-semibold">₱</div>
     <span class="font-semibold tracking-tight">PayTrack</span>
   </header>
 
   <main class="flex-1 flex items-center justify-center px-6 pb-16">
-    <div class="w-full max-w-[420px] bg-white dark:bg-slate-900 rounded-[28px] shadow-xl p-8 sm:p-10">
-      <h1 class="text-[26px] font-semibold leading-tight">Sign in</h1>
-      <p class="text-slate-500 mt-1.5 mb-8">Managers and payroll staff.</p>
+    <div class="w-full max-w-[380px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-7 sm:p-8">
+      <h1 class="text-[20px] font-semibold leading-tight">Sign in</h1>
+      <p class="text-slate-500 mt-1 mb-6">Managers and payroll staff.</p>
 
       <form id="loginForm" class="space-y-4" onsubmit="event.preventDefault(); doLogin();">
         <div>
           <label for="loginUsername" class="block text-[13px] font-medium mb-1.5">Username</label>
           <input id="loginUsername" type="text" autocomplete="username" required autofocus
-                 class="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none">
+                 class="w-full h-10 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none">
         </div>
         <div>
           <label for="loginPassword" class="block text-[13px] font-medium mb-1.5">Password</label>
           <input id="loginPassword" type="password" autocomplete="current-password" required
-                 class="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none">
+                 class="w-full h-10 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none">
         </div>
         <div id="loginError" class="hidden text-[13px] text-red-700 border-l-2 border-red-600 pl-3 py-1"></div>
         <button id="loginBtn" type="submit"
-                class="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-md font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
+                class="w-full h-10 rounded-md bg-blue-600 hover:bg-blue-700 text-white shadow-md font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
           <span id="loginBtnText">Sign in</span>
         </button>
       </form>
@@ -61,8 +61,8 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="alerts.js?v=11"></script>
-<script src="auth.js?v=11"></script>
-<script src="login.js?v=11"></script>
+<script src="alerts.js?v=14"></script>
+<script src="auth.js?v=14"></script>
+<script src="login.js?v=14"></script>
 </body>
 </html>
