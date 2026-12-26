@@ -449,7 +449,7 @@ async function dspApprove() {
       '<div><label class="block text-[13px] font-medium mb-1">Credit on payroll</label><select id="swPer" class="' + inputCls + '">' + periodOpts + '</select></div>' +
       '<div><label class="block text-[13px] font-medium mb-1">Message to ' + esc(emp ? emp.name.split(' ')[0] : 'employee') + ' *</label><textarea id="swNote" rows="3" class="' + inputCls + '" placeholder="What you found and what was corrected"></textarea></div>' +
       '</div>',
-    showCancelButton: true, confirmButtonText: 'Approve', confirmButtonColor: '#336448', reverseButtons: true, focusConfirm: false,
+    showCancelButton: true, confirmButtonText: 'Approve', confirmButtonColor: '#26ad69', reverseButtons: true, focusConfirm: false,
     preConfirm: function () {
       var amt = parseFloat(document.getElementById('swAmt').value);
       var note = document.getElementById('swNote').value.trim();
@@ -579,7 +579,7 @@ async function dspApproveTimesheet(id) {
     html: '<div class="text-left text-sm space-y-3"><div class="text-xs text-slate-600">' + esc(emp.name) + ' · ' + picked.length + ' day' + (picked.length > 1 ? 's' : '') + ': ' + picked.map(function (c) { return esc(fmtDate(c.date).replace(/, \d{4}$/, '')) + ' → ' + esc(c.after.timeIn + '–' + c.after.timeOut) + (c.after.ot ? ' +' + c.after.ot + 'h OT' : ''); }).join('; ') + '</div>' +
       (info.final ? '<div class="text-xs text-emerald-700">Credit on ' + esc(targets[0] ? targets[0].label : '') + ': <strong>' + fmt$(info.credit) + '</strong></div>' : '') +
       '<div><label class="block text-[13px] font-medium mb-1">Message to ' + esc(emp.name.split(' ')[0]) + '</label><textarea id="swNote" rows="3" class="' + inputCls + '">' + esc(msg) + '</textarea></div></div>',
-    showCancelButton: true, confirmButtonText: 'Approve & update', confirmButtonColor: '#336448', reverseButtons: true, focusConfirm: true,
+    showCancelButton: true, confirmButtonText: 'Approve & update', confirmButtonColor: '#26ad69', reverseButtons: true, focusConfirm: true,
     preConfirm: function () { var n = document.getElementById('swNote').value.trim(); if (!n) { Swal.showValidationMessage('Add a short message for the employee.'); return false; } return n; }
   });
   if (!r.isConfirmed) return;

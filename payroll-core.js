@@ -241,9 +241,9 @@ function disputeStatusBadge(status, forStaff) {
 }
 /* Quiet status marker: a small dot plus plain text. Colour carries meaning only. */
 var DOT_COLOR = { emerald: 'bg-emerald-500', green: 'bg-emerald-500', amber: 'bg-amber-500', orange: 'bg-amber-500', red: 'bg-red-500',
-  blue: 'bg-slate-900 dark:bg-slate-200', violet: 'bg-slate-900 dark:bg-slate-200', cyan: 'bg-slate-400', slate: 'bg-slate-300 dark:bg-slate-600' };
+  blue: 'bg-blue-500', violet: 'bg-blue-500', cyan: 'bg-pink-400', slate: 'bg-slate-300 dark:bg-slate-600' };
 function statusDot(color, label, muted) {
-  return '<span class="inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap ' + (muted ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-300') + '">' +
+  return '<span class="inline-flex items-center gap-1.5 text-[12px] leading-tight ' + (muted ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-300') + '">' +
     '<span class="w-1.5 h-1.5 rounded-full shrink-0 ' + (DOT_COLOR[color] || DOT_COLOR.slate) + '"></span>' + esc(label) + '</span>';
 }
 

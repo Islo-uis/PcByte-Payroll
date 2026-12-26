@@ -99,21 +99,20 @@ function switchTab(tab) {
   if (history.replaceState) history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('.ptab').forEach(function (b) {
     var on = b.getAttribute('data-tab') === tab;
-    b.classList.toggle('border-slate-900', on);
-    b.classList.toggle('dark:border-slate-100', on);
-    b.classList.toggle('text-slate-900', on);
-    b.classList.toggle('dark:text-slate-100', on);
+    b.classList.toggle('bg-blue-600', on);
+    b.classList.toggle('text-white', on);
+    b.classList.toggle('shadow-md', on);
     b.classList.toggle('font-medium', on);
-    b.classList.toggle('border-transparent', !on);
-    b.classList.toggle('text-slate-600', !on);
-    b.classList.toggle('dark:text-slate-400', !on);
+    b.classList.toggle('text-slate-500', !on);
+    b.classList.toggle('hover:text-slate-800', !on);
+    b.classList.toggle('dark:hover:text-slate-200', !on);
   });
   document.querySelectorAll('.btab').forEach(function (b) {
     var on = b.getAttribute('data-tab') === tab;
-    b.classList.toggle('text-slate-900', on);
-    b.classList.toggle('dark:text-slate-100', on);
+    b.classList.toggle('bg-white/20', on);
+    b.classList.toggle('text-white', on);
     b.classList.toggle('font-medium', on);
-    b.classList.toggle('text-slate-500', !on);
+    b.classList.toggle('text-white/65', !on);
   });
   document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.add('hidden'); });
   document.getElementById('tab-' + tab).classList.remove('hidden');
@@ -221,42 +220,24 @@ function renderHome() {
 
   var hour = new Date().getHours();
   var greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  var h = '<div class="mb-8"><div class="text-[13px] text-slate-500">' + new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' }) + '</div>' +
-    '<h1 class="text-[26px] font-semibold leading-tight mt-0.5">' + greet + ', ' + esc(me.name.split(' ')[0]) + '</h1>' +
-    '<div class="text-[13px] text-slate-500 dark:text-slate-400 mt-1">' + esc(me.position || '') + (me.position ? ' · ' : '') + esc(getBranchName(me.branchId)) + ' · Shift ' + esc(me.shiftIn || '') + '–' + esc(me.shiftOut || '') + '</div></div>';
-
-  // Things that need the employee: one row each, one click to act
-  var todo = [];
-  ds.filter(function (d) { return d.status === 'needs_info'; }).forEach(function (d) {
-    todo.push('<button onclick="openDisputeView(\'' + d.id + '\')" class="w-full text-left flex items-center gap-4 px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
-      '<span class="w-1.5 h-1.5 rounded-full bg-slate-900 dark:bg-slate-200 shrink-0"></span><div class="flex-1 min-w-0"><div class="font-medium">Payroll has a question about ' + esc(d.ticketNo) + '</div><div class="text-[13px] text-slate-500">Reply so they can finish your request.</div></div><span class="text-[13px] font-medium shrink-0">Reply →</span></button>');
-  });
-  if (issues.length) {
-    var first = issues[0];
-    todo.push('<button onclick="tsPeriodId=\'' + first.periodId + '\';tsFilter=\'issues\';switchTab(\'timesheet\')" class="w-full text-left flex items-center gap-4 px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
-      '<span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span><div class="flex-1 min-w-0"><div class="font-medium">' + issues.length + ' day' + (issues.length > 1 ? 's' : '') + ' on your timesheet need a look</div><div class="text-[13px] text-slate-500 truncate">' + issues.slice(0, 3).map(function (r) { return weekdayOf(r.date) + ' ' + fmtDate(r.date).replace(/, \d{4}$/, '') + ' · ' + TS_KIND[r.kind].label.toLowerCase(); }).join(', ') + (issues.length > 3 ? ', …' : '') + '</div></div><span class="text-[13px] font-medium shrink-0">Review →</span></button>');
-  }
-  if (todo.length) h += '<div class="mb-6 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">' + todo.join('') + '</div>';
-
-  // Pay summary + key figures, one surface
   var pendingCash = state.employeeDeductions.filter(function (d) { return d.empId === me.id && d.pending; }).length;
-  h += '<div class="mb-6 grid lg:grid-cols-3 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">';
-  h += '<div class="lg:col-span-2 p-6">';
-  if (ps) {
-    h += '<div class="text-[13px] text-slate-500">' + (ps.final ? 'Latest payslip' : 'Net pay so far') + ' · ' + esc(ps.period.label) + '</div>';
-    h += '<div class="text-[40px] leading-[1.15] font-medium tracking-tight mt-1">' + fmt$(ps.p.netPay) + '</div>';
-    h += '<div class="text-[13px] text-slate-500 mt-1">' + ps.p.payableDays + ' paid day' + (ps.p.payableDays !== 1 ? 's' : '') + (ps.p.otHrs ? ' · ' + ps.p.otHrs + ' h overtime' : '') + (ps.final ? '' : ' · updates as your time is recorded') + '</div>';
-    h += '<div class="flex flex-wrap gap-2 mt-6"><button onclick="selectedPayslipId=\'' + ps.period.id + '\';switchTab(\'payslips\')" class="h-9 px-4 rounded-md bg-slate-900 hover:bg-slate-700 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 text-[13px] font-medium">View payslip</button>';
-    h += '<button onclick="tsPeriodId=\'' + ps.period.id + '\';tsFilter=\'all\';switchTab(\'timesheet\')" class="h-9 px-4 rounded-md border border-slate-300 dark:border-slate-700 hover:border-slate-900 dark:hover:border-slate-300 text-[13px] font-medium">Check my hours</button></div>';
-  } else h += '<div class="text-slate-500">No payslips yet.</div>';
-  h += '</div>';
-  h += '<div class="p-6 flex flex-col">';
-  h += homeStat('Open requests', openDs.length + pendingLeaves + pendingCash, "switchTab('requests')");
-  h += homeStat('Cash advance balance', fmt$(caBalance), "switchTab('requests')");
-  h += '<div class="mt-auto pt-5 flex gap-5 text-[13px] font-medium">' +
-    '<button onclick="openLeaveSheet()" class="underline underline-offset-4 decoration-slate-300 dark:decoration-slate-600 hover:decoration-current">Request leave</button>' +
-    '<button onclick="openCashSheet()" class="underline underline-offset-4 decoration-slate-300 dark:decoration-slate-600 hover:decoration-current">Cash advance</button></div>';
-  h += '</div></div>';
+  var h = '<div class="flex flex-wrap items-end justify-between gap-4 mb-6"><div><div class="text-[13px] text-slate-400">' + new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' }) + '</div>' +
+    '<h1 class="text-[26px] font-semibold leading-tight mt-0.5">' + greet + ', ' + esc(me.name.split(' ')[0]) + '</h1>' +
+    '<div class="text-[13px] text-slate-400 mt-0.5">' + esc(me.position || '') + (me.position ? ' · ' : '') + esc(getBranchName(me.branchId)) + ' · Shift ' + esc(me.shiftIn || '') + '–' + esc(me.shiftOut || '') + '</div></div>' +
+    '<div class="flex gap-2"><button onclick="openLeaveSheet()" class="h-10 px-4 rounded-full bg-white dark:bg-slate-900 shadow-sm text-[13px] font-medium hover:text-violet-600 flex items-center gap-2">' + icon('calendar', 'text-violet-500') + 'Request leave</button>' +
+    '<button onclick="openCashSheet()" class="h-10 px-4 rounded-full bg-white dark:bg-slate-900 shadow-sm text-[13px] font-medium hover:text-violet-600 flex items-center gap-2">' + icon('cash', 'text-pink-500') + 'Cash advance</button></div></div>';
+
+  // Payroll asked a question: one click to reply
+  ds.filter(function (d) { return d.status === 'needs_info'; }).forEach(function (d) {
+    h += '<button onclick="openDisputeView(\'' + d.id + '\')" class="w-full text-left mb-5 card-violet-soft rounded-3xl px-5 py-4 shadow-lg flex items-center gap-4">' +
+      '<span class="glass w-11 h-11 rounded-2xl grid place-items-center shrink-0">' + icon('chat') + '</span><span class="flex-1 min-w-0"><span class="block font-semibold">Payroll has a question about ' + esc(d.ticketNo) + '</span><span class="block text-[12px] text-white/75">Reply so they can finish your request.</span></span><span class="text-[13px] font-medium shrink-0">Reply →</span></button>';
+  });
+
+  h += '<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_270px] gap-6">';
+  h += myOverviewCard(ps);
+  h += '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-6 content-start">' + myTimesheetCard(issues) + myHoursCard(ps) + '</div></div>';
+  h += myProgressCards(ps, openDs.length + pendingLeaves + pendingCash);
+  h += '<div class="h-6"></div>';
 
   // Updates feed
   var feed = [];
@@ -277,18 +258,97 @@ function renderHome() {
   });
   feed.sort(function (a, b) { return (b.ts || '').localeCompare(a.ts || ''); });
 
-  h += '<div class="flex items-baseline justify-between mb-2"><h2 class="font-semibold">Recent updates</h2>' + (feed.some(function (f) { return f.unread; }) ? '<button onclick="markSeen();renderTab()" class="text-[13px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100">Mark all as read</button>' : '') + '</div>';
-  h += '<div class="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">';
+  h += '<div class="flex items-baseline justify-between mb-3"><h2 class="font-semibold text-[16px]">Recent updates</h2>' + (feed.some(function (f) { return f.unread; }) ? '<button onclick="markSeen();renderTab()" class="text-[13px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100">Mark all as read</button>' : '') + '</div>';
+  h += '<div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden">';
   if (!feed.length) h += '<div class="px-5 py-10 text-center text-sm text-slate-500">You\'re all caught up. Updates on your requests appear here.</div>';
   feed.slice(0, 8).forEach(function (f) {
     h += '<button onclick="' + f.action + '" class="w-full text-left flex gap-3 px-5 py-3 border-b border-slate-100 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
-      '<span class="w-1.5 h-1.5 rounded-full mt-2 shrink-0 ' + (f.unread ? 'bg-slate-900 dark:bg-slate-200' : 'bg-transparent') + '"></span>' +
+      '<span class="w-1.5 h-1.5 rounded-full mt-2 shrink-0 ' + (f.unread ? 'bg-blue-600' : 'bg-transparent') + '"></span>' +
       '<div class="flex-1 min-w-0"><div class="' + (f.unread ? 'font-medium' : 'text-slate-700 dark:text-slate-300') + '">' + esc(f.text) + '</div>' + (f.sub ? '<div class="text-[13px] text-slate-500 truncate">' + esc(f.sub) + '</div>' : '') + '</div>' +
       '<div class="text-[12px] text-slate-400 shrink-0 pt-0.5">' + relTime(f.ts) + '</div></button>';
   });
   h += '</div>';
   document.getElementById('tab-home').innerHTML = h;
 }
+/* ---- Home cards (same family as the admin dashboard) ---- */
+function myOverviewCard(ps) {
+  if (!ps) return '<div class="card-violet rounded-3xl p-6 shadow-lg">No payslips yet.</div>';
+  var series = periodsUpTo(ps.period.id, 8).map(function (per) { var x = getPayslip(me, per.id); return { period: per, p: x.p }; })
+    .filter(function (x, i, arr) { return x.p.payableDays > 0 || i === arr.length - 1; });
+  var W = 640, H = 160, padX = 26, top = 30, bottom = 16;
+  var max = 0, min = 0; series.forEach(function (x) { max = Math.max(max, x.p.netPay); min = Math.min(min, x.p.netPay); });
+  if (max === min) max = min + 1;
+  var pts = series.map(function (x, i) {
+    return [series.length > 1 ? padX + i * (W - padX * 2) / (series.length - 1) : W / 2, top + (1 - (x.p.netPay - min) / (max - min)) * (H - top - bottom)];
+  });
+  var line = smoothPath(pts, top - 6, H - bottom + 6), last = pts[pts.length - 1];
+  var area = line + ' L' + last[0].toFixed(1) + ',' + H + ' L' + pts[0][0].toFixed(1) + ',' + H + ' Z';
+  var p = ps.p;
+  var h = '<div class="card-violet rounded-3xl p-6 pb-0 shadow-lg relative overflow-hidden min-w-0">';
+  h += '<div class="flex items-center justify-between gap-3"><div><div class="text-[16px] font-semibold">' + (ps.final ? 'Latest payslip' : 'Pay so far') + '</div><div class="text-[12px] text-white/70">' + esc(ps.period.label) + '</div></div>';
+  h += '<button onclick="selectedPayslipId=\'' + ps.period.id + '\';switchTab(\'payslips\')" class="glass rounded-full pl-4 pr-3 py-1.5 text-[12px] font-medium flex items-center gap-1.5 hover:bg-white/25">View payslip ' + icon('arrow', 'w-3.5 h-3.5') + '</button></div>';
+  h += '<div class="relative mt-1 -mx-2"><svg viewBox="0 0 ' + W + ' ' + H + '" class="w-full h-auto block" aria-label="Net pay over your last ' + series.length + ' pay periods">';
+  h += '<defs><linearGradient id="myFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>';
+  h += '<filter id="myGlow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  h += '<rect x="' + (last[0] - 20).toFixed(1) + '" y="4" width="40" height="' + (H - 4) + '" rx="16" fill="#fff" fill-opacity=".13"/>';
+  h += '<path d="' + area + '" fill="url(#myFill)"/><path d="' + line + '" fill="none" stroke="#ffb3cd" stroke-width="3" stroke-linecap="round" filter="url(#myGlow)"/>';
+  h += '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="8" fill="#f07ea4" stroke="#fff" stroke-width="3"/></svg>';
+  h += '<div class="absolute -translate-y-1/2 px-3 py-1.5 rounded-xl bg-[#3b2f8f]/85 backdrop-blur text-[12px] leading-tight whitespace-nowrap shadow-lg" style="right:calc(' + (100 - last[0] / W * 100) + '% + 18px);top:' + Math.max(18, last[1] / H * 100) + '%"><div class="font-semibold">' + fmtCompact$(p.netPay) + '</div><div class="text-white/70">Net pay</div></div></div>';
+  h += '<div class="relative h-7 -mx-2 mt-1 text-[11px] text-white/60">';
+  series.forEach(function (x, i) {
+    var sel = i === series.length - 1;
+    h += '<span class="absolute -translate-x-1/2 whitespace-nowrap ' + (sel ? 'px-2.5 py-0.5 -mt-0.5 rounded-full bg-white text-violet-700 font-semibold' : '') + '" style="left:' + (pts[i][0] / W * 100) + '%">' + (sel ? periodShort(x.period) : periodTick(x.period)) + '</span>';
+  });
+  h += '</div><div class="grid grid-cols-3 items-end mt-3 -mx-6 text-center">';
+  h += '<div class="py-5"><div class="text-[11px] text-white/70">Gross</div><div class="text-[15px] sm:text-[19px] font-semibold leading-tight mt-1">' + fmtCompact$(p.gross) + '</div><div class="text-[11px] text-white/60">' + p.payableDays + ' paid day' + (p.payableDays !== 1 ? 's' : '') + '</div></div>';
+  h += '<div class="glass rounded-t-3xl py-6"><div class="text-[11px] text-white/75">Net pay</div><div class="text-[19px] sm:text-[26px] font-semibold leading-tight mt-1">' + fmt$(p.netPay) + '</div><div class="text-[11px] text-white/60">' + (ps.final ? 'Paid' : 'Updates daily') + '</div></div>';
+  h += '<div class="py-5"><div class="text-[11px] text-white/70">Deductions</div><div class="text-[15px] sm:text-[19px] font-semibold leading-tight mt-1">' + fmtCompact$(p.totalDed) + '</div><div class="text-[11px] text-white/60">' + (p.otHrs ? p.otHrs + ' h overtime' : 'SSS, PhilHealth…') + '</div></div>';
+  return h + '</div></div>';
+}
+function myTimesheetCard(issues) {
+  var go = issues.length ? "tsPeriodId='" + issues[0].periodId + "';tsFilter='issues';switchTab('timesheet')" : "tsFilter='all';switchTab('timesheet')";
+  return '<button onclick="' + go + '" class="card-violet-soft rounded-3xl p-5 shadow-lg flex items-center gap-4 text-left w-full hover:brightness-105 transition">' +
+    '<span class="glass w-14 h-14 rounded-2xl grid place-items-center shrink-0">' + icon(issues.length ? 'clock' : 'check', 'w-6 h-6') + '</span>' +
+    '<span class="min-w-0"><span class="block text-[16px] font-semibold leading-tight">' + (issues.length ? issues.length + ' day' + (issues.length > 1 ? 's' : '') + ' to check' : 'Timesheet looks good') + '</span>' +
+    '<span class="block text-[12px] text-white/75 truncate mt-0.5">' + (issues.length ? issues.slice(0, 2).map(function (r) { return weekdayOf(r.date) + ' ' + fmtDate(r.date).replace(/, \d{4}$/, ''); }).join(', ') + (issues.length > 2 ? ' …' : '') + ' · tap to fix' : 'Nothing missing this period') + '</span></span></button>';
+}
+function myHoursCard(ps) {
+  var period = ps ? ps.period : getPeriodById(curPeriodId());
+  var days = periodDates(period), mins = 0;
+  var perDay = days.map(function (ds) {
+    var m = 0;
+    state.attendance.forEach(function (a) { if (a.empId === me.id && a.date === ds && a.dayStatus === 'present') m += workedMins(a); });
+    mins += m; return m / 60;
+  });
+  var W = 240, H = 70, max = Math.max.apply(null, perDay.concat([1]));
+  var pts = perDay.map(function (v, i) { return [i * W / Math.max(1, perDay.length - 1), 12 + (1 - v / max) * (H - 18)]; });
+  var line = smoothPath(pts, 6, H), area = line + ' L' + W + ',' + H + ' L0,' + H + ' Z';
+  return '<div class="card-pink rounded-3xl p-5 shadow-lg relative overflow-hidden flex flex-col min-h-[200px]">' +
+    '<div class="flex items-center gap-3"><span class="glass w-12 h-12 rounded-2xl grid place-items-center">' + icon('clock', 'w-6 h-6') + '</span><span class="text-[15px] font-semibold">My hours</span></div>' +
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" class="absolute left-0 right-0 bottom-0 w-full h-[42%] pointer-events-none"><path d="' + area + '" fill="#fff" fill-opacity=".12"/><path d="' + line + '" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1.5"/></svg>' +
+    '<div class="relative z-10 mt-auto pt-6"><div class="text-[11px] text-white/80">Total time</div><div class="text-[30px] font-semibold leading-none mt-1">' + Math.round(mins / 60) + ' hr</div><div class="text-[12px] text-white/80 mt-1">' + esc(period.label) + '</div></div>' +
+    '<button onclick="tsPeriodId=\'' + period.id + '\';tsFilter=\'all\';switchTab(\'timesheet\')" class="absolute z-10 right-5 bottom-5 w-9 h-9 rounded-full border-2 border-white/80 grid place-items-center hover:bg-white/15" aria-label="Open my timesheet">' + icon('arrow', 'w-4 h-4') + '</button></div>';
+}
+function myProgressCards(ps, openReqs) {
+  var period = ps ? ps.period : getPeriodById(curPeriodId());
+  var t = today(), until = t < period.end ? t : period.end, scheduled = 0, present = 0;
+  periodDates(period).forEach(function (ds) { if (ds <= until && !isRestDay(me, ds)) scheduled++; });
+  state.attendance.forEach(function (a) { if (a.empId === me.id && a.date >= period.start && a.date <= until && a.dayStatus === 'present') present++; });
+  var left = daysLeftIn(period);
+  var reqAll = myDisputes().length + state.leaves.filter(function (l) { return l.empId === me.id && l.status !== 'cancelled'; }).length + state.employeeDeductions.filter(function (d) { return d.empId === me.id && d.source === 'portal'; }).length;
+  var ca = state.employeeDeductions.filter(function (d) { return d.empId === me.id && !d.pending && d.status !== 'rejected' && (d.originalAmount || d.balance); });
+  var orig = 0, bal = 0; ca.forEach(function (d) { orig += d.originalAmount || d.balance || 0; bal += d.active ? (d.balance || 0) : 0; });
+  var green = 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300';
+  var h = '<div class="grid grid-cols-1 md:grid-cols-3 gap-x-6">';
+  h += progressCard({ icon: 'people', title: 'Attendance', sub: 'Days present so far', pct: scheduled ? present / scheduled * 100 : 0, foot: present + ' / ' + scheduled + ' days',
+    pill: left ? left + ' day' + (left > 1 ? 's' : '') + ' left' : 'Period closed', action: "tsFilter='all';switchTab('timesheet')" });
+  h += progressCard({ icon: 'chat', title: 'Requests', sub: 'Fixes, leave, cash & pay', pct: reqAll ? (reqAll - openReqs) / reqAll * 100 : 100, foot: reqAll ? (reqAll - openReqs) + ' / ' + reqAll + ' handled' : 'None filed',
+    pill: openReqs ? openReqs + ' open' : 'All clear', pillTone: openReqs ? null : green, bar: openReqs ? 'bg-pink-500' : 'bg-emerald-500', action: "switchTab('requests')" });
+  h += progressCard({ icon: 'cash', title: 'Cash advance', sub: orig ? 'Repaid so far' : 'Repaid from payroll', pct: orig ? (orig - bal) / orig * 100 : 0, bar: 'bg-violet-500',
+    foot: orig ? fmtCompact$(orig - bal) + ' / ' + fmtCompact$(orig) : 'No balance', pill: bal ? fmtCompact$(bal) + ' left' : 'Paid up', pillTone: bal ? null : green, action: 'openCashSheet()' });
+  return h + '</div>';
+}
+
 function homeStat(label, value, action) {
   return '<button onclick="' + action + '" class="group w-full text-left flex items-baseline justify-between py-2 border-b border-slate-100 dark:border-slate-800">' +
     '<span class="text-[13px] text-slate-500">' + label + '</span><span class="font-medium group-hover:underline underline-offset-4">' + value + '</span></button>';
@@ -376,7 +436,7 @@ function renderTimesheet() {
     h += can ? '<input type="checkbox" class="rounded w-4 h-4 shrink-0" ' + (tsSel[r.date] ? 'checked' : '') + ' onchange="tsToggle(\'' + r.date + '\',this.checked)" aria-label="Select ' + fmtDate(r.date) + '">' : '<span class="w-4 shrink-0"></span>';
     h += '<div class="w-12 md:w-24 shrink-0"><div class="text-xs font-semibold">' + weekdayOf(r.date) + '</div><div class="text-[11px] text-slate-500">' + fmtDate(r.date).replace(/, \d{4}$/, '') + '</div></div>';
     h += '<div class="w-[6.5rem] md:w-36 shrink-0 flex flex-col items-start gap-1 min-w-0">' + tsKindBadge(r.kind);
-    if (r.correction) h += '<button onclick="openDisputeView(\'' + r.correction.id + '\')" class="text-[12px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-2 decoration-slate-300 dark:decoration-slate-600">' + (DISPUTE_STATUS[r.correction.status] || {}).label + ' · ' + esc(r.correction.ticketNo) + '</button>';
+    if (r.correction) h += '<button onclick="openDisputeView(\'' + r.correction.id + '\')" class="text-[12px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-2 decoration-blue-300 dark:decoration-blue-700">' + (DISPUTE_STATUS[r.correction.status] || {}).label + ' · ' + esc(r.correction.ticketNo) + '</button>';
     else if (r.pendingLeave) h += '<span class="text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">Leave request pending</span>';
     else if (r.leave && r.kind === 'leave') h += '<span class="text-[10px] text-slate-500">' + esc(leaveTypeLabel(r.leave.leaveType)) + '</span>';
     h += '</div>';
@@ -394,7 +454,7 @@ function renderTimesheet() {
 
   // Bulk bar
   if (sel.length && tsOpen !== '__bulk__') {
-    h += '<div class="fixed left-1/2 -translate-x-1/2 bottom-20 sm:bottom-6 z-40 slide-up flex items-center gap-3 pl-4 pr-2 py-2 rounded-lg bg-slate-900 dark:bg-slate-800 dark:border dark:border-slate-700 text-white shadow-xl text-sm">';
+    h += '<div class="fixed left-1/2 -translate-x-1/2 bottom-20 sm:bottom-6 z-40 slide-up flex items-center gap-3 pl-4 pr-2 py-2 rounded-lg bg-slate-900 dark:bg-slate-800 text-white shadow-xl text-sm">';
     h += '<span><strong>' + sel.length + '</strong> day' + (sel.length > 1 ? 's' : '') + ' selected</span>';
     h += '<button onclick="tsSel={};renderTimesheet()" class="px-2 py-1 text-xs text-slate-300 hover:text-white">Clear</button>';
     h += '<button onclick="tsOpenBulk()" class="px-3.5 py-1.5 rounded-md bg-white text-slate-900 hover:bg-slate-100 text-xs font-medium">Fix ' + (sel.length > 1 ? 'together' : 'day') + ' →</button></div>';
@@ -468,7 +528,7 @@ function tsEditor(period, dates) {
   var needNote = f.mode === 'other' || (f.mode === 'worked' && f.reason === 'other');
   h += '<textarea rows="2" oninput="tsForm.note=this.value" class="' + inp + ' mb-2" placeholder="' + (needNote ? 'Tell payroll what happened (required)' : 'Add a note for your manager (optional) — e.g. who can confirm') + '">' + esc(f.note) + '</textarea>';
   if (f.mode !== 'leave') {
-    h += '<div class="flex flex-wrap items-center gap-2 mb-3"><label class="text-xs text-slate-600 dark:text-slate-400 cursor-pointer hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-4 decoration-slate-300 dark:decoration-slate-600">Attach proof (photo or PDF)<input type="file" multiple accept="image/*,application/pdf" class="hidden" onchange="tsAddFiles(this)"></label>';
+    h += '<div class="flex flex-wrap items-center gap-2 mb-3"><label class="text-xs text-slate-600 dark:text-slate-400 cursor-pointer hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-4 decoration-blue-300 dark:decoration-blue-700">Attach proof (photo or PDF)<input type="file" multiple accept="image/*,application/pdf" class="hidden" onchange="tsAddFiles(this)"></label>';
     f.files.forEach(function (x, i) { h += '<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">' + esc(x.name) + ' <button onclick="tsForm.files.splice(' + i + ',1);renderTimesheet()" class="text-red-500">✕</button></span>'; });
     h += '</div>';
   }
@@ -645,7 +705,7 @@ function payslipCard(ps) {
   h += '<div class="text-xs text-slate-500 mt-2">Net pay</div><div class="text-3xl font-bold text-blue-600 dark:text-blue-400">' + fmt$(p.netPay) + '</div></div></div>';
 
   if (!ps.final) h += '<div class="px-5 py-2.5 text-xs bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 border-b border-amber-100 dark:border-amber-900/50">This period is still open. Figures update as your time is recorded.</div>';
-  if (periodDisputes.some(disputeIsOpen)) h += '<div class="px-5 py-2.5 text-[13px] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 border-l-2 border-l-slate-900 dark:border-l-slate-300">You have an open request on this period. <button class="underline font-semibold no-print" onclick="switchTab(\'requests\')">Track it</button></div>';
+  if (periodDisputes.some(disputeIsOpen)) h += '<div class="px-5 py-2.5 text-[13px] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 border-l-2 border-l-blue-500">You have an open request on this period. <button class="underline font-semibold no-print" onclick="switchTab(\'requests\')">Track it</button></div>';
 
   var lines = payslipLines(p);
   function section(title, kinds) {
@@ -676,7 +736,7 @@ function payslipCard(ps) {
   h += '<div class="no-print px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800">';
   h += '<div class="text-xs text-slate-500 max-w-md">' + (allowDispute ? 'Days, hours, late and overtime come from your <button class="text-blue-600 dark:text-blue-400 underline" onclick="tsPeriodId=\'' + period.id + '\';switchTab(\'timesheet\')">timesheet</button>; fix them there. For anything else, click <em>Dispute</em> on the line (open until ' + fmtDate(disputeDeadline(period).toISOString().slice(0, 10)) + ').' : 'The dispute window for this period has closed. Contact your branch manager directly.') + '</div>';
   h += '<div class="flex gap-2"><button onclick="printMyPayslip()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Print / PDF</button>';
-  if (allowDispute) h += '<button onclick="openNewDispute({periodId:\'' + period.id + '\'})" class="px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-700 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-medium">Report a problem</button>';
+  if (allowDispute) h += '<button onclick="openNewDispute({periodId:\'' + period.id + '\'})" class="px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white shadow-md text-xs font-medium">Report a problem</button>';
   h += '</div></div></div>';
   return h;
 }
@@ -749,7 +809,7 @@ function renderDisputeForm() {
   }
 
   b += '<label class="block text-[13px] font-medium mb-1.5">What happened? *</label><textarea id="ndDesc" rows="3" oninput="nd.description=this.value;ndValidate()" class="' + inp + '" placeholder="e.g. SSS deduction is higher than my bracket; my rate went up to ₱650 on Mar 1.">' + esc(nd.description) + '</textarea>';
-  b += '<div class="flex justify-between text-[11px] text-slate-500 mt-1 mb-3"><label class="cursor-pointer hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-4 decoration-slate-300 dark:decoration-slate-600">Attach proof<input type="file" multiple accept="image/*,application/pdf" class="hidden" onchange="ndAddFiles(this.files);this.value=\'\'"></label><span id="ndCount"></span></div>';
+  b += '<div class="flex justify-between text-[11px] text-slate-500 mt-1 mb-3"><label class="cursor-pointer hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-4 decoration-blue-300 dark:decoration-blue-700">Attach proof<input type="file" multiple accept="image/*,application/pdf" class="hidden" onchange="ndAddFiles(this.files);this.value=\'\'"></label><span id="ndCount"></span></div>';
   if (nd.files.length) b += '<div class="flex flex-wrap gap-1.5 mb-3">' + nd.files.map(function (x, i) { return '<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">' + esc(x.name) + ' <button onclick="nd.files.splice(' + i + ',1);renderDisputeForm()" class="text-red-500">✕</button></span>'; }).join('') + '</div>';
   b += '<label class="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" ' + (nd.urgent ? 'checked' : '') + ' onchange="nd.urgent=this.checked" class="rounded"><span><strong>Urgent</strong> <span class="text-slate-500">— the shortfall means I can\'t cover essentials before next payday</span></span></label>';
 
@@ -861,7 +921,7 @@ function renderDisputeView(keepDraft) {
     if (good) b += '<div class="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">' + (r.amount > 0 ? fmt$(r.amount) : (d.corrections ? 'Timesheet corrected' : 'Records corrected')) + '</div>' + (r.amount > 0 ? '<div class="text-xs text-emerald-800/80 dark:text-emerald-300/80">will be added to your ' + esc(periodLabelById(r.targetPeriodId)) + ' pay</div>' : '');
     b += '<div class="text-sm mt-2 whitespace-pre-wrap">' + esc(r.note) + '</div><div class="text-[11px] text-slate-500 mt-2">' + esc(r.by) + ' · ' + fmtDateTime(r.at) + '</div>';
     if (!d.rating) {
-      b += '<div class="mt-3 pt-3 border-t border-black/5 dark:border-white/10 flex items-center gap-2 text-xs"><span class="text-slate-600 dark:text-slate-400">Was this handled fairly?</span><button onclick="rateDispute(\'up\')" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-slate-900 dark:hover:border-slate-300">Yes</button><button onclick="rateDispute(\'down\')" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-slate-900 dark:hover:border-slate-300">No</button></div>';
+      b += '<div class="mt-3 pt-3 border-t border-black/5 dark:border-white/10 flex items-center gap-2 text-xs"><span class="text-slate-600 dark:text-slate-400">Was this handled fairly?</span><button onclick="rateDispute(\'up\')" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-400">Yes</button><button onclick="rateDispute(\'down\')" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-400">No</button></div>';
     } else b += '<div class="mt-3 text-xs text-slate-500">Thanks for your feedback.</div>';
     b += '</div>';
   }
@@ -900,7 +960,7 @@ function renderDisputeView(keepDraft) {
     f += '<div class="p-3">';
     f += '<textarea id="dvReply" rows="2" placeholder="' + (d.status === 'needs_info' ? 'Answer payroll\'s question…' : 'Add a message or more details…') + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none">' + esc(draft) + '</textarea>';
     if (replyFiles.length) f += '<div class="flex flex-wrap gap-1.5 mt-1.5">' + replyFiles.map(function (x, i) { return '<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">' + esc(x.name) + ' <button onclick="replyFiles.splice(' + i + ',1);renderDisputeView(true)" class="text-red-500">✕</button></span>'; }).join('') + '</div>';
-    f += '<div class="flex items-center justify-between mt-2"><div class="flex items-center gap-3"><label class="text-xs text-slate-600 dark:text-slate-400 cursor-pointer hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-4 decoration-slate-300 dark:decoration-slate-600">Attach file<input type="file" multiple accept="image/*,application/pdf" class="hidden" onchange="dvAddFiles(this)"></label><button onclick="withdrawDispute()" class="text-xs text-slate-500 hover:text-red-600">Withdraw dispute</button></div>';
+    f += '<div class="flex items-center justify-between mt-2"><div class="flex items-center gap-3"><label class="text-xs text-slate-600 dark:text-slate-400 cursor-pointer hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-4 decoration-blue-300 dark:decoration-blue-700">Attach file<input type="file" multiple accept="image/*,application/pdf" class="hidden" onchange="dvAddFiles(this)"></label><button onclick="withdrawDispute()" class="text-xs text-slate-500 hover:text-red-600">Withdraw dispute</button></div>';
     f += '<button onclick="sendDisputeReply()" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium">Send</button></div></div>';
   } else if (canAppeal) {
     f += '<div class="p-3 flex items-center justify-between gap-3"><div class="text-xs text-slate-500">Disagree with the decision? You can appeal once within 14 days.</div><button onclick="appealDispute()" class="px-4 py-1.5 rounded-lg border border-amber-400 text-amber-700 dark:text-amber-300 text-sm font-medium hover:bg-amber-50 dark:hover:bg-amber-950/30 shrink-0">Appeal decision</button></div>';

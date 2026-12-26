@@ -51,17 +51,16 @@ function goto(page, param) {
   var items = document.querySelectorAll('.nav-item');
   for (var i = 0; i < items.length; i++) {
     if (items[i].getAttribute('data-page') === page) {
-      items[i].classList.add('bg-blue-50', 'dark:bg-blue-950/40', 'text-blue-700', 'dark:text-blue-300', 'font-semibold');
+      items[i].classList.add('active');
     } else {
-      items[i].classList.remove('bg-blue-50', 'dark:bg-blue-950/40', 'text-blue-700', 'dark:text-blue-300', 'font-semibold');
+      items[i].classList.remove('active');
     }
   }
   var t = PAGE_TITLES[page] || [page, ''];
-  var titleHtml = t[0];
-  if (t[1]) titleHtml += '<span class="hidden 2xl:inline text-[13px] text-slate-500 dark:text-slate-400 font-normal ml-3">' + esc(t[1]) + '</span>';
+  var titleHtml = '<div class="text-[12px] text-slate-400 leading-none mb-1.5 truncate">' + esc(t[1] || 'PayTrack') + '</div><div class="text-[21px] font-semibold leading-tight truncate">' + esc(t[0]) + '</div>';
   document.getElementById('topbarTitle').innerHTML = titleHtml;
   document.getElementById('topbarActions').innerHTML = '';
-  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0';
+  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0 order-last lg:order-none';
   renderCurrentPage();
   if (window.innerWidth < 768) closeSidebar();
 }
@@ -225,21 +224,15 @@ document.addEventListener('click', function (e) {
 });
 
 function toggleSidebar() {
-  var sb = document.getElementById('sidebar');
+  var sb = document.getElementById('sidebar'), bd = document.getElementById('sidebarBackdrop');
   if (!sb) return;
-  if (sb.classList.contains('w-60')) {
-    sb.classList.remove('w-60');
-    sb.classList.add('w-0', 'overflow-hidden', 'border-r-0');
-  } else {
-    sb.classList.add('w-60');
-    sb.classList.remove('w-0', 'overflow-hidden', 'border-r-0');
-  }
+  var open = sb.classList.toggle('open');
+  if (bd) bd.classList.toggle('hidden', !open);
 }
 function closeSidebar() {
-  var sb = document.getElementById('sidebar');
-  if (sb && !sb.classList.contains('w-60')) return;
-  sb.classList.remove('w-60');
-  sb.classList.add('w-0', 'overflow-hidden', 'border-r-0');
+  var sb = document.getElementById('sidebar'), bd = document.getElementById('sidebarBackdrop');
+  if (sb) sb.classList.remove('open');
+  if (bd) bd.classList.add('hidden');
 }
 
 /* =================================================================
@@ -356,7 +349,7 @@ function statCard(label, value, color) {
 }
 
 function emptyState(icon, text, btnLabel, btnAction) {
-  var b = btnLabel ? '<button onclick="' + btnAction + '" class="mt-4 px-3.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-[13px] font-medium hover:border-slate-900 dark:hover:border-slate-300">' + esc(btnLabel.replace(/^\+ /, '')) + '</button>' : '';
+  var b = btnLabel ? '<button onclick="' + btnAction + '" class="mt-4 px-3.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-[13px] font-medium hover:border-blue-400">' + esc(btnLabel.replace(/^\+ /, '')) + '</button>' : '';
   return '<div class="text-center py-14 text-slate-500 dark:text-slate-400">' +
     '<div class="text-sm text-slate-600 dark:text-slate-400">' + esc(text) + '</div>' + b +
   '</div>';
@@ -675,7 +668,7 @@ function renderEmployees() {
 function renderEmployeeProfile() {
   var emp = getEmployee(currentPageParam);
   if (!emp || !canAccessBranch(emp.branchId)) { goto('employees'); return; }
-  document.getElementById('topbarTitle').innerHTML = esc(emp.name) + '<span class="hidden xl:inline text-[13px] text-slate-500 font-normal ml-3">' + esc(emp.position || emp.type) + '</span>';
+  document.getElementById('topbarTitle').innerHTML = '<div class="text-[12px] text-slate-400 leading-none mb-1.5 truncate">' + esc(emp.position || emp.type) + '</div><div class="text-[21px] font-semibold leading-tight truncate">' + esc(emp.name) + '</div>';
   document.getElementById('topbarActions').innerHTML = '<button onclick="goto(\'employees\')" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">← Back</button>' +
     '<button onclick="editEmployee(\'' + emp.id + '\')" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">Edit</button>';
 
@@ -1085,7 +1078,7 @@ function renderAttendance() {
       if (showBranchCol) html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + esc(getBranchName(a.branchId)) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + esc(e.department || '—') + '</td>';
       var corr = openCorrectionOn(a.empId, a.date);
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (corr ? ' <button onclick="openDisputeDetail(\'' + corr.id + '\')" class="ml-2 text-[12px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-2 decoration-slate-300 dark:decoration-slate-600" title="Employee asked to correct this day">' + esc(corr.ticketNo) + '</button>' : '') + (leaveRecord ? ' <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 ml-1">' + esc(leaveTypeLabel(leaveRecord.leaveType).toUpperCase()) + '</span>' : '') + '</td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (corr ? ' <button onclick="openDisputeDetail(\'' + corr.id + '\')" class="ml-2 text-[12px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-2 decoration-blue-300 dark:decoration-blue-700" title="Employee asked to correct this day">' + esc(corr.ticketNo) + '</button>' : '') + (leaveRecord ? ' <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 ml-1">' + esc(leaveTypeLabel(leaveRecord.leaveType).toUpperCase()) + '</span>' : '') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + bioBadge(a.bioStatus) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeIn || '—') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeOut || '—') + '</td>';
@@ -1370,7 +1363,7 @@ var payrollEmpFilter = '';
 
 function renderPayroll() {
   document.getElementById('topbarActions').innerHTML = '';
-  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0';
+  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0 order-last lg:order-none';
   var html = '<div class="inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-4">';
   html += '<button class="pay-tab px-4 py-1.5 rounded-lg text-xs font-medium" onclick="payrollTab=\'summary\';renderPayroll()">Payroll Summary</button>';
   html += '<button class="pay-tab px-4 py-1.5 rounded-lg text-xs font-medium" onclick="payrollTab=\'types\';renderPayroll()">Deduction Types</button>';
@@ -1488,7 +1481,7 @@ function renderDeductionTypesTab() {
   document.getElementById('topbarActions').innerHTML = '<button onclick="openAddDedType()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Add Type</button>';
   var types = scopedDeductionTypes();
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3">';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-blue-500 rounded-none px-4 py-3">';
   html += '<strong>Late, Undertime, Absence</strong> carry an optional rate (0 = use employee\'s own rate). <strong>Cash Advance, Cash Bond, custom fixed</strong> take an amount at assignment. <strong>Government contributions</strong> are on the employee profile.';
   html += '</div>';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
@@ -1539,7 +1532,7 @@ function renderEmployeeAssignmentsTab() {
     byEmp[list[i].empId].push(list[i]);
   }
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3">Assign fixed deductions (loans, cash advances, cash bonds) to specific employees.</div>';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-blue-500 rounded-none px-4 py-3">Assign fixed deductions (loans, cash advances, cash bonds) to specific employees.</div>';
   html += renderCashAdvanceRequests(pendingReqs);
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Employee Deduction Assignments</div><div class="text-xs text-slate-500 mt-0.5">' + list.length + ' active</div></div>';
@@ -1917,32 +1910,16 @@ function renderDashboard() {
   var missingBio = scopedAttendance().filter(function (a) { return a.date >= period.start && a.date <= period.end && a.bioStatus === 'no_bio'; }).length;
   var archived = scopedEmployees().filter(function (e) { return e.status === 'archived'; }).length;
 
-  var html = '';
-  html += '<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">';
-  html += statCard('Active Employees', activeEmps.length, 'blue');
-  html += statCard('Net Payroll', fmt$(totalNet), 'emerald');
-  html += statCard('Deductions', fmt$(totalDed), 'red');
-  html += statCard('OT Pay', fmt$(totalOT), 'amber');
-  html += statCard('Today Present', presentToday, 'cyan');
-  html += statCard('Missing Bio', missingBio, 'violet');
-  html += '</div>';
-  html += renderAttentionPanel();
+  var html = scopedEmployees().length ? dashboardTop(period, activeEmps) : '';
 
   if (!scopedEmployees().length) {
-    html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3"><strong>Welcome to PayTrack.</strong> Add employees, then import biometric data or log attendance manually.</div>';
+    html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-blue-500 rounded-none px-4 py-3"><strong>Welcome to PayTrack.</strong> Add employees, then import biometric data or log attendance manually.</div>';
     html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">' + emptyState('◍', 'Get started', '+ Add Employee', 'openAddEmployee()') + '</div>';
   } else {
-    html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden mb-5">';
-    html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Period highlights</div><div class="text-xs text-slate-500 mt-0.5">' + esc(period.label) + '</div></div>';
-    html += '<div class="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800">';
-    html += '<div class="px-4 py-4"><div class="text-[12px] text-slate-500 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Most Present</div><div class="text-sm font-semibold mt-1.5">' + (mostPresent.length ? esc(mostPresent.join(', ')) + ' <span class="text-xs font-normal text-slate-500">(' + maxPresent + ' days)</span>' : '—') + '</div></div>';
-    html += '<div class="px-4 py-4"><div class="text-[12px] text-slate-500 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>Most Absent</div><div class="text-sm font-semibold mt-1.5">' + (mostAbsent.length ? esc(mostAbsent.join(', ')) + ' <span class="text-xs font-normal text-slate-500">(' + maxAbsent + ' days)</span>' : '—') + '</div></div>';
-    html += '<div class="px-4 py-4"><div class="text-[12px] text-slate-500 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Most Late</div><div class="text-sm font-semibold mt-1.5">' + (mostLate.length ? esc(mostLate.join(', ')) + ' <span class="text-xs font-normal text-slate-500">(' + maxLate + ' min)</span>' : '—') + '</div></div>';
-    html += '</div></div>';
 
     var showBranchCol = isAdmin() && getBranchContext() === 'all';
-    html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden mb-5">';
-    html += '<div class="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800"><div><div class="font-semibold text-sm">Payroll Overview</div><div class="text-xs text-slate-500 mt-0.5">' + esc(period.label) + '</div></div>';
+    html += '<div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden mb-6">';
+    html += '<div class="flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-slate-800"><div><div class="font-semibold">Payroll overview</div><div class="text-xs text-slate-500 mt-0.5">' + esc(period.label) + '</div></div>';
     html += '<button onclick="payrollTab=\'summary\';goto(\'payroll\')" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium">Full Payroll →</button></div>';
     html += '<div class="w-full overflow-x-auto"><table class="w-full min-w-[800px] text-sm"><thead class="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase tracking-wider text-slate-500"><tr>';
     html += '<th class="px-4 py-2.5 text-left font-semibold">Employee</th>';
@@ -2017,7 +1994,7 @@ function renderImportPage() {
   document.getElementById('topbarActions').innerHTML = '<button onclick="startImport()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">↑ New Import</button>';
   var batches = scopedImportBatches();
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3"><strong>Biometric USB Import.</strong> Export attendance from your biometric device to USB, then upload. CSV, TXT, TSV supported.</div>';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-blue-500 rounded-none px-4 py-3"><strong>Biometric USB Import.</strong> Export attendance from your biometric device to USB, then upload. CSV, TXT, TSV supported.</div>';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Recent Import Batches</div><div class="text-xs text-slate-500 mt-0.5">' + batches.length + ' batches</div></div>';
   if (batches.length) {
@@ -2347,7 +2324,7 @@ function renderReports() {
   document.getElementById('contentInner').innerHTML = html;
 }
 function cardReport(title, desc, btnLabel, btnAction, variant) {
-  var cls = variant === 'primary' ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'border border-slate-300 dark:border-slate-700 hover:border-slate-900 dark:hover:border-slate-300';
+  var cls = variant === 'primary' ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'border border-slate-300 dark:border-slate-700 hover:border-blue-400';
   return '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">' +
     '<div class="font-semibold text-sm mb-1">' + title + '</div>' +
     '<p class="text-xs text-slate-500 mb-4">' + desc + '</p>' +
@@ -2778,7 +2755,7 @@ function renderBranches() {
   document.getElementById('topbarActions').innerHTML = '<button onclick="openAddBranch()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Add Branch</button>';
 
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3">Admin only. Each branch has its own isolated employees, attendance, deductions, and payroll.</div>';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-blue-500 rounded-none px-4 py-3">Admin only. Each branch has its own isolated employees, attendance, deductions, and payroll.</div>';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Branches</div><div class="text-xs text-slate-500 mt-0.5">' + state.branches.length + ' total</div></div>';
   if (state.branches.length) {
@@ -2890,7 +2867,7 @@ function renderUsers() {
   if (!requireAdmin()) { goto('dashboard'); return; }
   document.getElementById('topbarActions').innerHTML = '<button onclick="openAddUser()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Add User</button>';
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3">Admin only. Create branch accounts and grant access to specific branches.</div>';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-blue-500 rounded-none px-4 py-3">Admin only. Create branch accounts and grant access to specific branches.</div>';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">User Accounts</div><div class="text-xs text-slate-500 mt-0.5">' + state.users.length + ' total</div></div>';
   html += '<div class="w-full overflow-x-auto"><table class="w-full min-w-[800px] text-sm"><thead class="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase tracking-wider text-slate-500"><tr>';

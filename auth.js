@@ -161,6 +161,29 @@ function seedFresh() {
     { id: uid(), branchId: bA, empId: e3, date: d(0), dayStatus: 'present', bioStatus: 'complete', timeIn: '08:00', timeOut: '17:00', late: 0, ut: 0, ot: 0, holiday: 'none', notes: '', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() },
     { id: uid(), branchId: bA, empId: e3, date: d(1), dayStatus: 'absent', bioStatus: 'no_bio', timeIn: '', timeOut: '', late: 0, ut: 0, ot: 0, holiday: 'none', notes: 'No show', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() }
   ];
+  // Five months of realistic history before the current period, so charts,
+  // payslips and the dashboard have something to show in the demo.
+  var rnd = (function (seed) { return function () { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; })(42);
+  var startH = new Date(base + 'T00:00:00'); startH.setMonth(startH.getMonth() - 5);
+  var endH = new Date(); endH.setHours(0, 0, 0, 0); // up to yesterday
+  [e1, e2, e3].forEach(function (eid, k) {
+    for (var dt = new Date(startH); dt < endH; dt.setDate(dt.getDate() + 1)) {
+      if (dt.getDay() === 0) continue; // Sunday rest day
+      var ds = dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate());
+      // Keep the hand-made days above, and leave two gaps for Maria so the
+      // timesheet demo has missing days to fix.
+      if (ds === d(0) || ds === d(1) || (eid === e1 && (ds === d(2) || ds === d(5)))) continue;
+      var r = rnd();
+      if (r < 0.04 + k * 0.02) {
+        state.attendance.push({ id: uid(), branchId: bA, empId: eid, date: ds, dayStatus: 'absent', bioStatus: 'no_bio', timeIn: '', timeOut: '', late: 0, ut: 0, ot: 0, holiday: 'none', notes: '', source: 'import', importBatchId: null, createdAt: new Date().toISOString() });
+        continue;
+      }
+      var late = rnd() < 0.18 ? Math.round(3 + rnd() * 22) : 0;
+      var ot = rnd() < 0.22 ? (rnd() < 0.5 ? 1 : 2) : 0;
+      var tin = '08:' + pad2(late), tout = ot ? (17 + ot) + ':00' : '17:00';
+      state.attendance.push({ id: uid(), branchId: bA, empId: eid, date: ds, dayStatus: 'present', bioStatus: 'complete', timeIn: tin, timeOut: tout, late: late, ut: 0, ot: ot, holiday: 'none', notes: '', source: 'import', importBatchId: null, createdAt: new Date().toISOString() });
+    }
+  });
   state.disputes = [];
   state.adjustments = [];
   state.payrollHistory = [];
