@@ -204,17 +204,17 @@ function findLine(p, key) {
    DISPUTES
    ================================================================= */
 var DISPUTE_CATEGORIES = [
-  { id: 'timesheet',  label: 'Timesheet correction',            icon: '🕘', lines: [] },
-  { id: 'attendance', label: 'Missing work days / attendance', icon: '🗓', lines: ['basePay'] },
-  { id: 'absence',    label: 'Wrongly marked absent',           icon: '🚫', lines: ['absentDed', 'basePay'] },
-  { id: 'late_ut',    label: 'Incorrect late / undertime',      icon: '⏱', lines: ['lateDed', 'utDed'] },
-  { id: 'overtime',   label: 'Overtime not paid / incorrect',   icon: '⏰', lines: ['otPay'] },
-  { id: 'holiday',    label: 'Holiday pay',                     icon: '🎉', lines: ['holidayPay'] },
-  { id: 'leave',      label: 'Leave not credited',              icon: '🌴', lines: ['paidLeave', 'basePay'] },
-  { id: 'govt',       label: 'SSS / PhilHealth / Pag-IBIG',     icon: '🏛', lines: ['sssDed', 'philHealthDed', 'pagIbigDed'] },
-  { id: 'loan',       label: 'Cash advance / loan deduction',   icon: '💳', lines: ['ded:'] },
-  { id: 'rate',       label: 'Wrong daily rate',                icon: '₱',  lines: ['basePay'] },
-  { id: 'other',      label: 'Something else',                  icon: '💬', lines: [] }
+  { id: 'timesheet',  label: 'Timesheet correction',            icon: '', lines: [] },
+  { id: 'attendance', label: 'Missing work days / attendance', icon: '', lines: ['basePay'] },
+  { id: 'absence',    label: 'Wrongly marked absent',           icon: '', lines: ['absentDed', 'basePay'] },
+  { id: 'late_ut',    label: 'Incorrect late / undertime',      icon: '', lines: ['lateDed', 'utDed'] },
+  { id: 'overtime',   label: 'Overtime not paid / incorrect',   icon: '', lines: ['otPay'] },
+  { id: 'holiday',    label: 'Holiday pay',                     icon: '', lines: ['holidayPay'] },
+  { id: 'leave',      label: 'Leave not credited',              icon: '', lines: ['paidLeave', 'basePay'] },
+  { id: 'govt',       label: 'SSS / PhilHealth / Pag-IBIG',     icon: '', lines: ['sssDed', 'philHealthDed', 'pagIbigDed'] },
+  { id: 'loan',       label: 'Cash advance / loan deduction',   icon: '', lines: ['ded:'] },
+  { id: 'rate',       label: 'Wrong daily rate',                icon: '',  lines: ['basePay'] },
+  { id: 'other',      label: 'Something else',                  icon: '', lines: [] }
 ];
 function getDisputeCategory(id) { for (var i = 0; i < DISPUTE_CATEGORIES.length; i++) if (DISPUTE_CATEGORIES[i].id === id) return DISPUTE_CATEGORIES[i]; return DISPUTE_CATEGORIES[DISPUTE_CATEGORIES.length - 1]; }
 
@@ -237,8 +237,14 @@ function disputeIsOpen(d) { return !!(DISPUTE_STATUS[d.status] && DISPUTE_STATUS
 function disputeStatusBadge(status, forStaff) {
   var s = DISPUTE_STATUS[status] || { label: status, color: 'slate' };
   var label = forStaff && s.staffLabel ? s.staffLabel : s.label;
-  return '<span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-' + s.color + '-100 dark:bg-' + s.color + '-950/40 text-' + s.color + '-700 dark:text-' + s.color + '-300 whitespace-nowrap">' +
-    '<span class="w-1.5 h-1.5 rounded-full bg-' + s.color + '-500"></span>' + esc(label) + '</span>';
+  return statusDot(s.color, label);
+}
+/* Quiet status marker: a small dot plus plain text. Colour carries meaning only. */
+var DOT_COLOR = { emerald: 'bg-emerald-500', green: 'bg-emerald-500', amber: 'bg-amber-500', orange: 'bg-amber-500', red: 'bg-red-500',
+  blue: 'bg-slate-900 dark:bg-slate-200', violet: 'bg-slate-900 dark:bg-slate-200', cyan: 'bg-slate-400', slate: 'bg-slate-300 dark:bg-slate-600' };
+function statusDot(color, label, muted) {
+  return '<span class="inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap ' + (muted ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-300') + '">' +
+    '<span class="w-1.5 h-1.5 rounded-full shrink-0 ' + (DOT_COLOR[color] || DOT_COLOR.slate) + '"></span>' + esc(label) + '</span>';
 }
 
 function nextDisputeTicketNo() {
@@ -470,9 +476,7 @@ var TS_KIND = {
 };
 function tsKindBadge(kind) {
   var k = TS_KIND[kind] || TS_KIND.no_record;
-  var muted = kind === 'rest' || kind === 'upcoming';
-  return '<span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ' +
-    (muted ? 'text-slate-400 dark:text-slate-500' : 'bg-' + k.color + '-100 dark:bg-' + k.color + '-950/40 text-' + k.color + '-700 dark:text-' + k.color + '-300') + '">' + k.label + '</span>';
+  return statusDot(k.color, k.label, kind === 'rest' || kind === 'upcoming');
 }
 
 /* The attendance entry a correction would produce */

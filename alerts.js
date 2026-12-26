@@ -29,13 +29,13 @@
   function baseConfig() {
     var dark = themeIsDark();
     return {
-      background: dark ? '#0f172a' : '#ffffff',
-      color: dark ? '#f1f5f9' : '#0f172a',
-      confirmButtonColor: '#2563eb',
-      cancelButtonColor: dark ? '#334155' : '#e2e8f0',
-      cancelButtonTextColor: dark ? '#cbd5e1' : '#334155',
+      background: dark ? '#1d1c19' : '#ffffff',
+      color: dark ? '#ecebe4' : '#1d1c19',
+      confirmButtonColor: dark ? '#ecebe4' : '#1d1c19',
+      cancelButtonColor: dark ? '#2b2a26' : '#efeee9',
+      cancelButtonTextColor: dark ? '#cfccc3' : '#43413b',
       customClass: {
-        popup: 'rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800',
+        popup: 'rounded-xl shadow-xl border border-slate-200 dark:border-slate-800',
         title: 'text-lg font-semibold',
         htmlContainer: 'text-sm',
         confirmButton: 'px-5 py-2 rounded-lg text-sm font-medium shadow-sm',
@@ -67,14 +67,13 @@
     Swal.fire({
       toast: true,
       position: 'top-end',
-      icon: icon,
       title: msg,
       showConfirmButton: false,
       timer: 2800,
       timerProgressBar: true,
-      background: dark ? '#0f172a' : '#ffffff',
-      color: dark ? '#f1f5f9' : '#0f172a',
-      customClass: { popup: 'rounded-xl shadow-lg border border-slate-200 dark:border-slate-800 text-sm' },
+      background: dark ? '#1d1c19' : '#ffffff',
+      color: dark ? '#ecebe4' : '#1d1c19',
+      customClass: { popup: 'pt-toast pt-toast-' + icon },
       didOpen: function (el) {
         el.addEventListener('mouseenter', Swal.stopTimer);
         el.addEventListener('mouseleave', Swal.resumeTimer);
@@ -95,7 +94,7 @@
       cancelButtonText: opts.cancelText || 'Cancel',
       reverseButtons: true,
       focusCancel: opts.focusCancel !== false,
-      confirmButtonColor: opts.danger ? '#dc2626' : '#2563eb'
+      confirmButtonColor: opts.danger ? '#913c33' : (themeIsDark() ? '#ecebe4' : '#1d1c19')
     })).then(function (r) {
       return !!r.isConfirmed;
     });
@@ -128,7 +127,7 @@
       title: title,
       text: text || '',
       confirmButtonText: 'OK',
-      confirmButtonColor: '#dc2626'
+      confirmButtonColor: '#913c33'
     }));
   };
 
@@ -139,7 +138,7 @@
       title: title,
       text: text || '',
       confirmButtonText: 'OK',
-      confirmButtonColor: '#059669'
+      confirmButtonColor: '#336448'
     }));
   };
 

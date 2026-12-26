@@ -6,32 +6,12 @@
 <title>PayTrack CRM</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<script>
-  tailwind.config = {
-    darkMode: 'class',
-    theme: {
-      extend: {
-        fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
-        maxWidth: { 'app': '1400px' }
-      }
-    }
-  };
-</script>
+<script src="theme.js?v=9"></script>
+<link rel="stylesheet" href="theme.css?v=9">
 <style>
-  html, body { height: 100%; }
-  body { font-family: 'Inter', system-ui, sans-serif; }
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgba(100,116,139,.35); border-radius: 99px; }
-  ::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,.6); }
-  .overlay { transition: opacity .15s ease; }
-  .overlay.hidden-fade { opacity: 0; pointer-events: none; }
-  .modal-panel { transition: transform .15s ease; }
-  .overlay.hidden-fade .modal-panel { transform: translateY(12px) scale(.98); }
-  [x-cloak] { display: none !important; }
-  /* Table scrollbar gets extra space for mobile */
   .table-scroll { -webkit-overflow-scrolling: touch; }
 </style>
 </head>
@@ -41,96 +21,85 @@
 <div id="appContainer" class="hidden h-screen flex overflow-hidden">
 
   <!-- SIDEBAR -->
-  <aside id="sidebar" class="w-60 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col">
-    <div class="h-16 flex items-center gap-3 px-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
-      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-purple-600 grid place-items-center text-white font-bold shrink-0">◆</div>
-      <div class="min-w-0">
-        <div class="font-bold text-sm text-slate-900 dark:text-white truncate">PayTrack CRM</div>
-        <div class="text-[10px] text-slate-500 dark:text-slate-400">Business Manager</div>
+  <aside id="sidebar" class="w-60 shrink-0 bg-slate-50 dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 flex flex-col">
+    <div class="h-14 flex items-center gap-2.5 px-4 shrink-0">
+      <div class="w-7 h-7 rounded-md bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 grid place-items-center text-[14px] font-medium shrink-0">₱</div>
+      <div class="min-w-0 leading-tight">
+        <div class="font-semibold text-[14px] truncate">PayTrack</div>
       </div>
     </div>
-    <div class="px-3 pt-3">
-      <div class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5">
-        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Payroll Period</div>
-        <select id="globalPeriod" onchange="onPeriodChange()"
-                class="w-full bg-transparent border-none text-xs font-medium focus:outline-none cursor-pointer text-slate-900 dark:text-slate-100"></select>
-      </div>
+    <div class="px-3">
+      <label class="block px-2.5 pt-1 text-[11px] text-slate-400 dark:text-slate-500" for="globalPeriod">Pay period</label>
+      <select id="globalPeriod" onchange="onPeriodChange()"
+              class="w-full mt-0.5 px-2 py-1.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[13px] font-medium focus:outline-none cursor-pointer"></select>
     </div>
-        <nav id="sidebarNav" class="flex-1 overflow-y-auto p-2 space-y-0.5 text-sm">
-      <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 pt-3 pb-1.5">Overview</div>
-      <a data-page="dashboard" onclick="goto('dashboard')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">◉</span><span>Dashboard</span></a>
-
-      <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 pt-3 pb-1.5">Operations</div>
-      <a data-page="employees" onclick="goto('employees')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">◍</span><span>People</span></a>
-      <a data-page="attendance" onclick="goto('attendance')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">▤</span><span>Timesheets</span><span class="ml-auto text-[10px] font-semibold bg-orange-500 text-white rounded-full px-2 py-0.5 hidden" id="timesheetBadge" title="Timesheet corrections waiting">0</span></a>
-      <a data-page="leaves" onclick="goto('leaves')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">◇</span><span>Leaves</span><span class="ml-auto text-[10px] font-semibold bg-amber-500 text-white rounded-full px-2 py-0.5 hidden" id="leaveBadge" title="Pending leave requests">0</span></a>
-      <a data-page="payroll" onclick="goto('payroll')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">₱</span><span>Payroll</span><span class="ml-auto text-[10px] font-semibold bg-amber-500 text-white rounded-full px-2 py-0.5 hidden" id="payrollBadge" title="Pending cash advance requests">0</span></a>
-      <a data-page="disputes" onclick="goto('disputes')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">⚑</span><span>Pay Disputes</span><span class="ml-auto text-[10px] font-semibold bg-violet-600 text-white rounded-full px-2 py-0.5 hidden" id="disputeBadge">0</span></a>
-
-      <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 pt-3 pb-1.5">Data</div>
-      <a data-page="import" onclick="goto('import')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">↑</span><span>Import</span></a>
-      <a data-page="reports" onclick="goto('reports')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">▦</span><span>Reports</span></a>
-      <a data-page="activity" onclick="goto('activity')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">≡</span><span>Activity</span><span class="ml-auto text-[10px] font-semibold bg-blue-600 text-white rounded-full px-2 py-0.5" id="logBadge">0</span></a>
-
+    <nav id="sidebarNav" class="flex-1 overflow-y-auto px-3 pb-3 text-[13.5px]">
+      <div class="text-[11px] text-slate-400 dark:text-slate-500 px-2.5 pt-5 pb-1">Overview</div>
+      <a data-page="dashboard" onclick="goto('dashboard')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Dashboard</span></a>
+      <div class="text-[11px] text-slate-400 dark:text-slate-500 px-2.5 pt-5 pb-1">Operations</div>
+      <a data-page="employees" onclick="goto('employees')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>People</span></a>
+      <a data-page="attendance" onclick="goto('attendance')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Timesheets</span><span id="timesheetBadge" title="Timesheet corrections waiting" class="ml-auto min-w-[18px] text-center text-[11px] leading-[18px] font-medium rounded bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 px-1 hidden">0</span></a>
+      <a data-page="leaves" onclick="goto('leaves')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Leaves</span><span id="leaveBadge" title="Pending leave requests" class="ml-auto min-w-[18px] text-center text-[11px] leading-[18px] font-medium rounded bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 px-1 hidden">0</span></a>
+      <a data-page="payroll" onclick="goto('payroll')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Payroll</span><span id="payrollBadge" title="Pending cash advance requests" class="ml-auto min-w-[18px] text-center text-[11px] leading-[18px] font-medium rounded bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 px-1 hidden">0</span></a>
+      <a data-page="disputes" onclick="goto('disputes')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Pay disputes</span><span id="disputeBadge" class="ml-auto min-w-[18px] text-center text-[11px] leading-[18px] font-medium rounded bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 px-1 hidden">0</span></a>
+      <div class="text-[11px] text-slate-400 dark:text-slate-500 px-2.5 pt-5 pb-1">Data</div>
+      <a data-page="import" onclick="goto('import')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Import</span></a>
+      <a data-page="reports" onclick="goto('reports')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Reports</span></a>
+      <a data-page="activity" onclick="goto('activity')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Activity</span><span id="logBadge" class="ml-auto text-[11px] text-slate-400 tabular-nums">0</span></a>
       <div id="adminNavSection" class="hidden">
-        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 pt-3 pb-1.5">Administration</div>
-        <a data-page="branches" onclick="goto('branches')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">▤</span><span>Branches</span></a>
-        <a data-page="users" onclick="goto('users')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">◍</span><span>Users</span></a>
-        <a data-page="settings" onclick="goto('settings')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">⚙</span><span>Settings</span></a>
+      <div class="text-[11px] text-slate-400 dark:text-slate-500 px-2.5 pt-5 pb-1">Administration</div>
+      <a data-page="branches" onclick="goto('branches')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Branches</span></a>
+      <a data-page="users" onclick="goto('users')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Users</span></a>
+      <a data-page="settings" onclick="goto('settings')" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70"><span>Settings</span></a>
       </div>
-      <a href="employee.html" target="_blank" rel="noopener" class="mt-3 flex items-center gap-3 px-3 py-2 rounded-lg text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-xs font-medium"><span class="w-4 text-center">↗</span><span>Open Employee Portal</span></a>
     </nav>
-    <div class="p-3 border-t border-slate-200 dark:border-slate-800 shrink-0">
-      <button onclick="toggleTheme()" class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 mb-1.5">
-        <span id="themeIcon">🌙</span><span id="themeLabel">Dark Mode</span>
+    <div class="px-3 py-3 border-t border-slate-200 dark:border-slate-800 shrink-0 text-[13px] space-y-0.5">
+      <a href="employee.html" target="_blank" rel="noopener" class="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70">Employee portal <span class="ml-auto text-slate-400">↗</span></a>
+      <button onclick="toggleTheme()" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/70">
+        <span id="themeLabel">Dark mode</span><span id="themeIcon" class="ml-auto text-slate-400"></span>
       </button>
-      <button onclick="doLogout()" class="w-full flex items-center gap-2.5 py-2 px-3 rounded-lg text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-        <span>Logout</span>
-      </button>
+      <button onclick="doLogout()" class="w-full text-left px-2.5 py-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800/70">Sign out</button>
     </div>
   </aside>
 
   <!-- MAIN -->
   <div class="flex-1 flex flex-col overflow-hidden min-w-0">
     <!-- TOPBAR -->
-    <header class="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center px-4 md:px-6 gap-3 shrink-0 z-20">
-      <button onclick="toggleSidebar()" class="md:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+    <header class="h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center px-4 md:px-6 gap-3 shrink-0 z-20">
+      <button onclick="toggleSidebar()" class="md:hidden -ml-1 p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400" aria-label="Menu">
+        <svg class="ico w-5 h-5" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <div id="topbarTitle" class="font-semibold text-base md:text-lg text-slate-900 dark:text-white flex-1 min-w-0 truncate">Dashboard</div>
+      <div id="topbarTitle" class="font-semibold text-[15px] flex-1 min-w-[7rem] truncate">Dashboard</div>
 
-      <!-- Branch switcher (admin only) -->
-      <div id="branchSwitcherWrap" class="hidden items-center gap-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5">
-        <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 hidden sm:inline">Branch</span>
-        <select id="branchSwitcher" onchange="onBranchSwitch()"
-                class="bg-transparent text-xs font-medium focus:outline-none cursor-pointer max-w-[140px] md:max-w-[180px] text-slate-900 dark:text-slate-100"></select>
+      <div id="branchSwitcherWrap" class="hidden items-center">
+        <select id="branchSwitcher" onchange="onBranchSwitch()" aria-label="Branch"
+                class="h-8 pl-2.5 pr-7 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[13px] focus:outline-none cursor-pointer max-w-[150px] md:max-w-[190px]"></select>
       </div>
 
-      <!-- Branch indicator (branch users) -->
-      <div id="branchIndicator" class="hidden items-center gap-2 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-lg px-3 py-1.5">
-        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
-        <span id="branchIndicatorName" class="text-xs font-medium text-blue-700 dark:text-blue-300">Branch</span>
+      <div id="branchIndicator" class="hidden items-center gap-1.5 text-[13px] text-slate-600 dark:text-slate-400">
+        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+        <span id="branchIndicatorName">Branch</span>
       </div>
 
-      <button onclick="openPalette()" class="flex items-center gap-2 px-2.5 lg:px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0" title="Quick jump (⌘K or /)" aria-label="Search"><span>🔍</span><span class="hidden xl:inline">Search</span><kbd class="hidden xl:inline text-[10px] px-1 rounded border border-slate-300 dark:border-slate-600">⌘K</kbd></button>
+      <button onclick="openPalette()" class="h-8 flex items-center gap-2 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-[13px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:border-slate-300 dark:hover:border-slate-600 shrink-0" title="Search (⌘K or /)" aria-label="Search">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><span class="hidden xl:inline pr-6">Search</span><kbd class="hidden xl:inline text-[11px] text-slate-400">⌘K</kbd>
+      </button>
       <div id="topbarActions" class="flex items-center gap-2"></div>
 
-      <!-- User menu -->
       <div class="relative">
-        <button onclick="toggleUserMenu()" class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-          <div id="userAvatar" class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-xs font-semibold">?</div>
-          <div class="hidden md:block text-left">
-            <div id="userNameLabel" class="text-xs font-semibold text-slate-900 dark:text-white leading-tight">User</div>
-            <div id="userRoleLabel" class="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">Role</div>
+        <button onclick="toggleUserMenu()" class="flex items-center gap-2 p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800">
+          <div id="userAvatar" class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-100 grid place-items-center text-[11px] font-medium">?</div>
+          <div class="hidden lg:block text-left pr-1">
+            <div id="userNameLabel" class="text-[13px] font-medium leading-tight">User</div>
+            <div id="userRoleLabel" class="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">Role</div>
           </div>
         </button>
-                <div id="userMenu" class="hidden absolute right-0 mt-2 w-52 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 py-1 z-30">
+        <div id="userMenu" class="hidden absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-900 rounded-lg shadow-lg border border-slate-200 dark:border-slate-800 py-1 z-30">
           <div class="px-3 py-2 border-b border-slate-200 dark:border-slate-800">
-            <div id="userMenuName" class="text-sm font-semibold">User</div>
-            <div id="userMenuRole" class="text-xs text-slate-500 dark:text-slate-400">Role</div>
+            <div id="userMenuName" class="text-[13px] font-medium">User</div>
+            <div id="userMenuRole" class="text-[12px] text-slate-500 dark:text-slate-400">Role</div>
           </div>
-          <button onclick="doLogout()" class="w-full text-left px-3 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40">Sign out</button>
+          <button onclick="doLogout()" class="w-full text-left px-3 py-2 text-[13px] text-red-700 dark:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-800">Sign out</button>
         </div>
       </div>
     </header>
@@ -144,8 +113,8 @@
 
 <!-- ================= MODALS ================= -->
 <!-- Employee -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalEmployee">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-center justify-center p-4" id="modalEmployee">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between z-10">
       <div class="font-semibold" id="empModalTitle">Add Employee</div>
       <button onclick="closeModal('modalEmployee')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
@@ -154,29 +123,29 @@
       <input type="hidden" id="empEditId">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="sm:col-span-2"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Identity</div></div>
-        <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Full Name *</label><input id="empName" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></div>
-        <div><label class="block text-xs font-semibold mb-1">Employee ID</label><input id="empEmpId" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Biometric ID</label><input id="empBiometricId" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Position</label><input id="empPosition" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Department</label><input id="empDept" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Contact</label><input id="empContact" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Status</label><select id="empStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="active">Active</option><option value="probationary">Probationary</option><option value="inactive">Inactive</option><option value="archived">Archived</option></select></div>
-        <div id="empBranchGroup" class="hidden"><label class="block text-xs font-semibold mb-1">Branch *</label><select id="empBranch" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
+        <div class="sm:col-span-2"><label class="block text-[13px] font-medium mb-1">Full Name *</label><input id="empName" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Employee ID</label><input id="empEmpId" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Biometric ID</label><input id="empBiometricId" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Position</label><input id="empPosition" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Department</label><input id="empDept" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Contact</label><input id="empContact" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Status</label><select id="empStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="active">Active</option><option value="probationary">Probationary</option><option value="inactive">Inactive</option><option value="archived">Archived</option></select></div>
+        <div id="empBranchGroup" class="hidden"><label class="block text-[13px] font-medium mb-1">Branch *</label><select id="empBranch" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
 
         <div class="sm:col-span-2 mt-2"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Compensation</div></div>
-        <div><label class="block text-xs font-semibold mb-1">Employee Type</label><select id="empType" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="regular">Regular</option><option value="exempt">Exempt</option></select></div>
-        <div><label class="block text-xs font-semibold mb-1">Daily Rate *</label><input id="empRate" type="number" step="0.01" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Shift Start</label><input id="empShiftIn" type="time" value="08:00" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Shift End</label><input id="empShiftOut" type="time" value="17:00" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">OT Multiplier</label><select id="empOtRate" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2.0">2.0×</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Employee Type</label><select id="empType" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="regular">Regular</option><option value="exempt">Exempt</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Daily Rate *</label><input id="empRate" type="number" step="0.01" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Shift Start</label><input id="empShiftIn" type="time" value="08:00" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Shift End</label><input id="empShiftOut" type="time" value="17:00" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">OT Multiplier</label><select id="empOtRate" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2.0">2.0×</option></select></div>
 
         <div class="sm:col-span-2 mt-2"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Government Contributions (₱ / month)</div></div>
-        <div><label class="block text-xs font-semibold mb-1">SSS</label><input id="empSSS" type="number" step="0.01" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">PhilHealth</label><input id="empPhilHealth" type="number" step="0.01" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Pag-IBIG</label><input id="empPagIbig" type="number" step="0.01" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">SSS</label><input id="empSSS" type="number" step="0.01" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">PhilHealth</label><input id="empPhilHealth" type="number" step="0.01" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Pag-IBIG</label><input id="empPagIbig" type="number" step="0.01" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
 
         <div class="sm:col-span-2 mt-2"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Employee Portal Access</div></div>
-        <div><label class="block text-xs font-semibold mb-1">Portal PIN</label><input id="empPin" inputmode="numeric" maxlength="6" placeholder="4–6 digits (default 1234)" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Portal PIN</label><input id="empPin" inputmode="numeric" maxlength="6" placeholder="4–6 digits (default 1234)" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono"></div>
         <div class="text-[11px] text-slate-500 self-end pb-2">Employees sign in to <strong>employee.html</strong> with their Employee ID + this PIN to view payslips and file pay disputes.</div>
       </div>
       <div class="flex justify-end gap-2 mt-6">
@@ -188,8 +157,8 @@
 </div>
 
 <!-- Attendance -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalAttendance">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-center justify-center p-4" id="modalAttendance">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-xl max-h-[92vh] overflow-y-auto shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between z-10">
       <div class="font-semibold" id="attModalTitle">Log Attendance</div>
       <button onclick="closeModal('modalAttendance')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
@@ -197,17 +166,17 @@
     <div class="p-5">
       <input type="hidden" id="attEditId">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Employee *</label><select id="attEmp" onchange="prefillShift()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
-        <div><label class="block text-xs font-semibold mb-1">Date *</label><input id="attDate" type="date" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Day Status</label><select id="attDayStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="present">Present</option><option value="absent">Absent</option><option value="leave">Leave</option><option value="holiday">Holiday</option></select></div>
-        <div><label class="block text-xs font-semibold mb-1">Bio Status</label><select id="attBioStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="complete">Complete</option><option value="no_bio">No Bio</option><option value="in_only">In only</option><option value="out_only">Out only</option></select></div>
-        <div><label class="block text-xs font-semibold mb-1">Time In</label><input id="attTimeIn" type="time" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Time Out</label><input id="attTimeOut" type="time" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Late (min)</label><input id="attLate" type="number" min="0" placeholder="auto" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Undertime (min)</label><input id="attUT" type="number" min="0" placeholder="auto" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Overtime (hrs)</label><input id="attOT" type="number" min="0" step="0.25" placeholder="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Holiday Type</label><select id="attHoliday" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="none">None</option><option value="regular">Regular (200%)</option><option value="special">Special (130%)</option></select></div>
-        <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Notes</label><input id="attNotes" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div class="sm:col-span-2"><label class="block text-[13px] font-medium mb-1">Employee *</label><select id="attEmp" onchange="prefillShift()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Date *</label><input id="attDate" type="date" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Day Status</label><select id="attDayStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="present">Present</option><option value="absent">Absent</option><option value="leave">Leave</option><option value="holiday">Holiday</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Bio Status</label><select id="attBioStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="complete">Complete</option><option value="no_bio">No Bio</option><option value="in_only">In only</option><option value="out_only">Out only</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Time In</label><input id="attTimeIn" type="time" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Time Out</label><input id="attTimeOut" type="time" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Late (min)</label><input id="attLate" type="number" min="0" placeholder="auto" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Undertime (min)</label><input id="attUT" type="number" min="0" placeholder="auto" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Overtime (hrs)</label><input id="attOT" type="number" min="0" step="0.25" placeholder="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Holiday Type</label><select id="attHoliday" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="none">None</option><option value="regular">Regular (200%)</option><option value="special">Special (130%)</option></select></div>
+        <div class="sm:col-span-2"><label class="block text-[13px] font-medium mb-1">Notes</label><input id="attNotes" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
       </div>
       <div class="flex justify-end gap-2 mt-6">
         <button onclick="closeModal('modalAttendance')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">Cancel</button>
@@ -218,8 +187,8 @@
 </div>
 
 <!-- Deduction Type -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalDedType">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-center justify-center p-4" id="modalDedType">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between z-10">
       <div class="font-semibold" id="dtModalTitle">Add Deduction Type</div>
       <button onclick="closeModal('modalDedType')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
@@ -230,8 +199,8 @@
         Late, Undertime, Absence auto-calculate. Rate is optional (0 = use each employee's own rate).
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Name *</label><input id="dtName" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Method</label>
+        <div class="sm:col-span-2"><label class="block text-[13px] font-medium mb-1">Name *</label><input id="dtName" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Method</label>
           <select id="dtMethod" onchange="onDedMethodChange()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
             <option value="attendance_late">Auto: Late (per minute)</option>
             <option value="attendance_ut">Auto: Undertime (per minute)</option>
@@ -239,14 +208,14 @@
             <option value="fixed">Fixed amount</option>
           </select>
         </div>
-        <div><label class="block text-xs font-semibold mb-1">Recurring</label><select id="dtRecurring" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="true">Each cutoff</option><option value="false">One-time</option></select></div>
-        <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Description</label><input id="dtDescription" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Recurring</label><select id="dtRecurring" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="true">Each cutoff</option><option value="false">One-time</option></select></div>
+        <div class="sm:col-span-2"><label class="block text-[13px] font-medium mb-1">Description</label><input id="dtDescription" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
         <div class="sm:col-span-2 hidden" id="dtRateGroup">
-          <label class="block text-xs font-semibold mb-1" id="dtRateLabel">Rate (₱)</label>
+          <label class="block text-[13px] font-medium mb-1" id="dtRateLabel">Rate (₱)</label>
           <input id="dtRate" type="number" min="0" step="0.0001" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
           <span class="text-xs text-slate-500 mt-1 inline-block" id="dtRateHint"></span>
         </div>
-        <div><label class="block text-xs font-semibold mb-1">Active</label><select id="dtActive" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="true">Active</option><option value="false">Inactive</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Active</label><select id="dtActive" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="true">Active</option><option value="false">Inactive</option></select></div>
       </div>
       <div class="flex justify-end gap-2 mt-6">
         <button onclick="closeModal('modalDedType')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">Cancel</button>
@@ -257,8 +226,8 @@
 </div>
 
 <!-- Employee Deduction -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalEmpDed">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-center justify-center p-4" id="modalEmpDed">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between z-10">
       <div class="font-semibold" id="edModalTitle">Assign Deduction</div>
       <button onclick="closeModal('modalEmpDed')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
@@ -266,12 +235,12 @@
     <div class="p-5">
       <input type="hidden" id="edEditId">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Employee *</label><select id="edEmp" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
-        <div><label class="block text-xs font-semibold mb-1">Type *</label><select id="edType" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
-        <div><label class="block text-xs font-semibold mb-1">Amount (₱)</label><input id="edAmount" type="number" min="0" step="0.01" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Frequency</label><select id="edFrequency" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="per_cutoff">Per cutoff</option><option value="per_month">Per month</option><option value="one_time">One-time</option></select></div>
-        <div><label class="block text-xs font-semibold mb-1">Balance (loans)</label><input id="edBalance" type="number" min="0" step="0.01" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Notes</label><input id="edNotes" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div class="sm:col-span-2"><label class="block text-[13px] font-medium mb-1">Employee *</label><select id="edEmp" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Type *</label><select id="edType" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Amount (₱)</label><input id="edAmount" type="number" min="0" step="0.01" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Frequency</label><select id="edFrequency" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="per_cutoff">Per cutoff</option><option value="per_month">Per month</option><option value="one_time">One-time</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Balance (loans)</label><input id="edBalance" type="number" min="0" step="0.01" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div class="sm:col-span-2"><label class="block text-[13px] font-medium mb-1">Notes</label><input id="edNotes" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
       </div>
       <div class="flex justify-end gap-2 mt-6">
         <button onclick="closeModal('modalEmpDed')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">Cancel</button>
@@ -282,12 +251,12 @@
 </div>
 
 <!-- Payslip -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalPayslip">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-center justify-center p-4" id="modalPayslip">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-2xl max-h-[92vh] overflow-y-auto shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between z-10">
       <div class="font-semibold" id="psTitle">Payslip</div>
       <div class="flex items-center gap-2">
-        <button onclick="printPayslip()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">🖨 Print</button>
+        <button onclick="printPayslip()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Print</button>
         <button onclick="closeModal('modalPayslip')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
       </div>
     </div>
@@ -296,8 +265,8 @@
 </div>
 
 <!-- Print Report -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalPrintReport">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-center justify-center p-4" id="modalPrintReport">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-lg shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
       <div class="font-semibold">Print Report</div>
       <button onclick="closeModal('modalPrintReport')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
@@ -307,9 +276,9 @@
         Printable payroll + deductions. Opens in a new tab — use Print → Save as PDF.
       </div>
       <div class="space-y-4">
-        <div><label class="block text-xs font-semibold mb-1">Report Title</label><input id="prTitle" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" value="Payroll & Deductions Report"></div>
-        <div><label class="block text-xs font-semibold mb-1">Department</label><select id="prDept" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="">All Departments</option></select></div>
-        <div><label class="block text-xs font-semibold mb-1">Group By</label><select id="prGroup" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="none">Single table</option><option value="department">Group by Department</option><option value="employee">Per Employee pages</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Report Title</label><input id="prTitle" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" value="Payroll & Deductions Report"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Department</label><select id="prDept" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="">All Departments</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Group By</label><select id="prGroup" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="none">Single table</option><option value="department">Group by Department</option><option value="employee">Per Employee pages</option></select></div>
         <div class="space-y-1.5">
           <label class="block text-xs font-semibold">Include</label>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="prIncludeDeds" checked class="rounded"> Detailed deductions</label>
@@ -325,8 +294,8 @@
 </div>
 
 <!-- Branch -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalBranch">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-center justify-center p-4" id="modalBranch">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-lg shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
       <div class="font-semibold" id="brModalTitle">Add Branch</div>
       <button onclick="closeModal('modalBranch')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
@@ -334,9 +303,9 @@
     <div class="p-5">
       <input type="hidden" id="brEditId">
       <div class="space-y-4">
-        <div><label class="block text-xs font-semibold mb-1">Branch Name *</label><input id="brName" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" placeholder="e.g. Downtown Branch"></div>
-        <div><label class="block text-xs font-semibold mb-1">Location</label><input id="brLocation" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" placeholder="e.g. 123 Main St"></div>
-        <div><label class="block text-xs font-semibold mb-1">Status</label><select id="brStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Branch Name *</label><input id="brName" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" placeholder="e.g. Downtown Branch"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Location</label><input id="brLocation" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" placeholder="e.g. 123 Main St"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Status</label><select id="brStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
       </div>
       <div class="flex justify-end gap-2 mt-6">
         <button onclick="closeModal('modalBranch')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">Cancel</button>
@@ -347,8 +316,8 @@
 </div>
 
 <!-- User -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalUser">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-center justify-center p-4" id="modalUser">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-lg shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
       <div class="font-semibold" id="usModalTitle">Add User</div>
       <button onclick="closeModal('modalUser')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
@@ -356,12 +325,12 @@
     <div class="p-5">
       <input type="hidden" id="usEditId">
       <div class="space-y-4">
-        <div><label class="block text-xs font-semibold mb-1">Name *</label><input id="usName" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Username *</label><input id="usUsername" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
-        <div><label class="block text-xs font-semibold mb-1">Password *</label><input id="usPassword" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" placeholder="Temporary password"></div>
-        <div><label class="block text-xs font-semibold mb-1">Role *</label><select id="usRole" onchange="onUserRoleChange()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="branch">Branch</option><option value="admin">Admin</option></select></div>
-        <div id="usBranchGroup"><label class="block text-xs font-semibold mb-1">Assigned Branch *</label><select id="usBranch" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
-        <div><label class="block text-xs font-semibold mb-1">Status</label><select id="usStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Name *</label><input id="usName" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Username *</label><input id="usUsername" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Password *</label><input id="usPassword" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" placeholder="Temporary password"></div>
+        <div><label class="block text-[13px] font-medium mb-1">Role *</label><select id="usRole" onchange="onUserRoleChange()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="branch">Branch</option><option value="admin">Admin</option></select></div>
+        <div id="usBranchGroup"><label class="block text-[13px] font-medium mb-1">Assigned Branch *</label><select id="usBranch" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select></div>
+        <div><label class="block text-[13px] font-medium mb-1">Status</label><select id="usStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
       </div>
       <div class="flex justify-end gap-2 mt-6">
         <button onclick="closeModal('modalUser')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">Cancel</button>
@@ -372,8 +341,8 @@
 </div>
 
 <!-- Leave -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalLeave">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-center justify-center p-4" id="modalLeave">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-xl max-h-[92vh] overflow-y-auto shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between z-10">
       <div class="font-semibold" id="lvModalTitle">Add Leave</div>
       <button onclick="closeModal('modalLeave')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
@@ -382,18 +351,18 @@
       <input type="hidden" id="lvEditId">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="sm:col-span-2">
-          <label class="block text-xs font-semibold mb-1">Employee *</label>
+          <label class="block text-[13px] font-medium mb-1">Employee *</label>
           <select id="lvEmp" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"></select>
         </div>
         <div>
-          <label class="block text-xs font-semibold mb-1">Leave Type *</label>
+          <label class="block text-[13px] font-medium mb-1">Leave Type *</label>
           <select id="lvType" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
             <option value="paid">Paid Leave</option>
             <option value="unpaid">Unpaid Leave</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs font-semibold mb-1">Status</label>
+          <label class="block text-[13px] font-medium mb-1">Status</label>
           <select id="lvStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
             <option value="pending">Pending</option>
             <option value="approved">Approved</option>
@@ -402,20 +371,20 @@
           </select>
         </div>
         <div>
-          <label class="block text-xs font-semibold mb-1">Start Date *</label>
+          <label class="block text-[13px] font-medium mb-1">Start Date *</label>
           <input type="date" id="lvStart" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
         </div>
         <div>
-          <label class="block text-xs font-semibold mb-1">End Date *</label>
+          <label class="block text-[13px] font-medium mb-1">End Date *</label>
           <input type="date" id="lvEnd" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
         </div>
         <div>
-          <label class="block text-xs font-semibold mb-1">Days</label>
+          <label class="block text-[13px] font-medium mb-1">Days</label>
           <input type="number" id="lvDays" min="1" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" placeholder="auto">
           <span class="text-xs text-slate-500 mt-1 inline-block">Auto-calculated from dates if blank.</span>
         </div>
         <div class="sm:col-span-2">
-          <label class="block text-xs font-semibold mb-1">Reason</label>
+          <label class="block text-[13px] font-medium mb-1">Reason</label>
           <input type="text" id="lvReason" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" placeholder="Optional">
         </div>
       </div>
@@ -429,10 +398,10 @@
 
 <!-- Pay Dispute review -->
 <!-- QUICK JUMP (⌘K / Ctrl+K) -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-start justify-center p-4 pt-[12vh]" id="modalPalette">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/40 hidden items-start justify-center p-4 pt-[12vh]" id="modalPalette">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
     <div class="flex items-center gap-3 px-4 border-b border-slate-200 dark:border-slate-800">
-      <span class="text-slate-400">🔍</span>
+      <svg class="ico text-slate-400" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
       <input id="palInput" autocomplete="off" placeholder="Jump to a page, employee, or ticket…" class="flex-1 py-4 bg-transparent text-sm focus:outline-none" oninput="renderPalette(this.value)" onkeydown="paletteKey(event)">
       <kbd class="text-[10px] px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-slate-500">Esc</kbd>
     </div>
@@ -440,8 +409,8 @@
   </div>
 </div>
 
-<div class="overlay hidden-fade fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalDispute">
-  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-6xl max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800">
+<div class="overlay hidden-fade fixed inset-0 z-40 bg-slate-900/40 hidden items-center justify-center p-4" id="modalDispute">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-xl w-full max-w-6xl max-h-[94vh] flex flex-col shadow-xl border border-slate-200 dark:border-slate-800">
     <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
       <div class="min-w-0" id="dspHeader"></div>
       <button onclick="closeDisputeDetail()" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">✕</button>
@@ -452,10 +421,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="alerts.js"></script>
-<script src="auth.js?v=8"></script>
-<script src="payroll-core.js?v=8"></script>
-<script src="admin-disputes.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="auth.js?v=9"></script>
+<script src="payroll-core.js?v=9"></script>
+<script src="admin-disputes.js?v=9"></script>
+<script src="app.js?v=9"></script>
 
 </body>
 </html>

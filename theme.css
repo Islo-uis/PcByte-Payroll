@@ -1,0 +1,97 @@
+/* PayTrack design system: base layer. Pairs with theme.js. */
+
+:root {
+  --ink-500: 59 58 53;
+  --ink-600: 29 28 25;
+  --ink-700: 62 60 54;
+  --paper: #f7f6f3;
+  --hair: #e3e1da;
+  color-scheme: light;
+}
+.dark {
+  --ink-500: 207 204 195;
+  --ink-600: 236 234 228;
+  --ink-700: 214 211 203;
+  --paper: #141412;
+  --hair: #2b2a26;
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body {
+  font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3 { letter-spacing: -0.01em; }
+code, kbd, .font-mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: normal; }
+
+::selection { background: rgb(var(--ink-600) / .14); }
+
+/* Small labels: sentence case and calm, not shouty tracked caps */
+.uppercase.tracking-wider,
+.uppercase.tracking-wide {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* In dark mode the ink accent is light, so text on it must be dark */
+.dark :is(.bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-violet-500, .bg-violet-600, .bg-violet-700,
+          .bg-indigo-600, .bg-purple-600, .bg-cyan-600, .bg-sky-600, .bg-teal-600):is(.text-white, [class*="text-white"]),
+.dark :is(.bg-blue-600, .bg-violet-600).text-white * { color: #141412; }
+
+/* Keyboard focus: a quiet ink outline everywhere */
+:focus-visible { outline: 2px solid rgb(var(--ink-600) / .55); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(120 116 106 / .28); border-radius: 99px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: rgb(120 116 106 / .5); border: 3px solid transparent; background-clip: content-box; }
+
+/* Modal / sheet motion: short and plain */
+.overlay { transition: opacity .14s ease; }
+.overlay.hidden-fade { opacity: 0; pointer-events: none; }
+.modal-panel { transition: transform .14s ease; }
+.overlay.hidden-fade .modal-panel { transform: translateY(8px); }
+[x-cloak] { display: none !important; }
+
+/* Line icons */
+.ico { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* SweetAlert2: match the system */
+.swal2-popup { font-family: inherit !important; border-radius: 10px !important; }
+.swal2-title { font-size: 17px !important; font-weight: 600 !important; letter-spacing: -0.01em; }
+.swal2-html-container { font-size: 14px !important; }
+.swal2-styled { border-radius: 6px !important; font-weight: 500 !important; font-size: 13px !important; box-shadow: none !important; }
+.swal2-input, .swal2-textarea, .swal2-select { border-radius: 6px !important; box-shadow: none !important; font-size: 14px !important; }
+.swal2-toast { padding: 10px 14px !important; }
+.swal2-toast .swal2-title { font-size: 13px !important; font-weight: 500 !important; }
+.swal2-timer-progress-bar { background: rgb(var(--ink-600) / .25) !important; }
+
+/* Form fields: hairline border, ink on focus */
+input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,
+select:focus, textarea:focus {
+  outline: none !important;
+  border-color: rgb(var(--ink-600)) !important;
+  box-shadow: 0 0 0 1px rgb(var(--ink-600)) !important;
+}
+input[type=checkbox], input[type=radio] { accent-color: rgb(var(--ink-600)); }
+.overlay { backdrop-filter: none !important; }
+/* SweetAlert confirm button uses the light ink in dark mode: give it dark text */
+.dark .swal2-confirm[style*="236, 235, 228"] { color: #141412 !important; }
+
+/* Toasts: text only, a thin edge carries the meaning */
+.swal2-popup.pt-toast { border: 1px solid var(--hair) !important; border-left-width: 3px !important; border-radius: 6px !important; box-shadow: 0 12px 32px -16px rgb(20 18 14 / .25) !important; min-width: 0 !important; }
+.pt-toast-success { border-left-color: #417a59 !important; }
+.pt-toast-error   { border-left-color: #a94c41 !important; }
+.pt-toast-warning { border-left-color: #b3802b !important; }
+.pt-toast-info    { border-left-color: rgb(var(--ink-600)) !important; }
+.pt-toast .swal2-title { margin: 0 !important; padding: 2px 4px !important; }

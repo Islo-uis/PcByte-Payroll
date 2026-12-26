@@ -58,9 +58,10 @@ function goto(page, param) {
   }
   var t = PAGE_TITLES[page] || [page, ''];
   var titleHtml = t[0];
-  if (t[1]) titleHtml += '<span class="text-xs md:text-sm text-slate-500 dark:text-slate-400 font-normal ml-2 pl-2 border-l border-slate-300 dark:border-slate-700">' + esc(t[1]) + '</span>';
+  if (t[1]) titleHtml += '<span class="hidden 2xl:inline text-[13px] text-slate-500 dark:text-slate-400 font-normal ml-3">' + esc(t[1]) + '</span>';
   document.getElementById('topbarTitle').innerHTML = titleHtml;
   document.getElementById('topbarActions').innerHTML = '';
+  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0';
   renderCurrentPage();
   if (window.innerWidth < 768) closeSidebar();
 }
@@ -135,9 +136,9 @@ function openPalette() {
 function paletteSource() {
   var out = [];
   var oc = scopedDisputes().filter(function (d) { return d.corrections && disputeIsOpen(d); }).length;
-  if (oc) out.push({ icon: '🕘', label: 'Review ' + oc + ' timesheet correction' + (oc > 1 ? 's' : ''), sub: 'Timesheets', run: function () { goto('attendance'); } });
+  if (oc) out.push({ icon: '◷', label: 'Review ' + oc + ' timesheet correction' + (oc > 1 ? 's' : ''), sub: 'Timesheets', run: function () { goto('attendance'); } });
   var pl = pendingLeaveRequests().length;
-  if (pl) out.push({ icon: '◇', label: 'Approve ' + pl + ' leave request' + (pl > 1 ? 's' : ''), sub: 'Leaves', run: function () { leaveStatusFilter = 'pending'; goto('leaves'); } });
+  if (pl) out.push({ icon: '·', label: 'Approve ' + pl + ' leave request' + (pl > 1 ? 's' : ''), sub: 'Leaves', run: function () { leaveStatusFilter = 'pending'; goto('leaves'); } });
   out.push({ icon: '+', label: 'Log attendance', sub: 'Action', run: function () { openAddAttendance(); } });
   out.push({ icon: '+', label: 'Add employee', sub: 'Action', run: function () { openAddEmployee(); } });
   out.push({ icon: '+', label: 'File leave for an employee', sub: 'Action', run: function () { openAddLeave(); } });
@@ -151,7 +152,7 @@ function paletteSource() {
   });
   scopedDisputes().forEach(function (d) {
     var e = getEmployee(d.empId) || {};
-    out.push({ icon: '⚑', label: d.ticketNo + ' · ' + (e.name || ''), sub: getDisputeCategory(d.category).label + ' · ' + (DISPUTE_STATUS[d.status] || {}).label, run: function () { openDisputeDetail(d.id); }, closed: !disputeIsOpen(d) });
+    out.push({ icon: '#', label: d.ticketNo + ' · ' + (e.name || ''), sub: getDisputeCategory(d.category).label + ' · ' + (DISPUTE_STATUS[d.status] || {}).label, run: function () { openDisputeDetail(d.id); }, closed: !disputeIsOpen(d) });
   });
   return out;
 }
@@ -177,7 +178,7 @@ function paintPalette() {
   if (!palItems.length) h = '<div class="px-4 py-8 text-center text-sm text-slate-500">No matches</div>';
   palItems.forEach(function (x, i) {
     h += '<button data-i="' + i + '" onmouseenter="palIdx=' + i + ';paintPaletteSel()" onclick="runPalette(' + i + ')" class="pal-row w-full flex items-center gap-3 px-4 py-2 text-left text-sm ' + (i === palIdx ? 'bg-blue-50 dark:bg-blue-950/40' : '') + '">' +
-      '<span class="w-7 h-7 rounded-lg grid place-items-center text-[11px] font-semibold shrink-0 ' + (x.person ? 'bg-gradient-to-br from-blue-500 to-purple-500 text-white' : 'bg-slate-100 dark:bg-slate-800') + '">' + esc(x.icon) + '</span>' +
+      '<span class="w-7 h-7 rounded-lg grid place-items-center text-[11px] font-semibold shrink-0 ' + (x.person ? 'rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-100' : 'bg-slate-100 dark:bg-slate-800 text-slate-500') + '">' + esc(x.icon) + '</span>' +
       '<span class="flex-1 min-w-0"><span class="block truncate">' + esc(x.label) + '</span><span class="block text-[11px] text-slate-500 truncate">' + esc(x.sub || '') + '</span></span></button>';
   });
   document.getElementById('palList').innerHTML = h;
@@ -347,29 +348,23 @@ function statCard(label, value, color) {
     violet: 'bg-violet-500', red: 'bg-red-500', blue: 'bg-blue-500', cyan: 'bg-cyan-500'
   };
   var bar = colorMap[color] || 'bg-blue-500';
-  return '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 relative overflow-hidden">' +
-    '<div class="absolute top-0 left-0 right-0 h-1 ' + bar + '"></div>' +
-    '<div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">' + esc(label) + '</div>' +
-    '<div class="text-2xl font-bold text-slate-900 dark:text-white">' + esc(value) + '</div>' +
+  var tone = color === 'red' ? 'text-red-700 dark:text-red-400' : '';
+  return '<div class="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 px-4 py-3.5">' +
+    '<div class="text-[12px] text-slate-500 dark:text-slate-400">' + esc(label) + '</div>' +
+    '<div class="text-[22px] leading-8 font-medium tracking-tight mt-0.5 ' + tone + '">' + esc(value) + '</div>' +
   '</div>';
 }
 
 function emptyState(icon, text, btnLabel, btnAction) {
-  var b = btnLabel ? '<button onclick="' + btnAction + '" class="mt-4 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium">' + esc(btnLabel) + '</button>' : '';
+  var b = btnLabel ? '<button onclick="' + btnAction + '" class="mt-4 px-3.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-[13px] font-medium hover:border-slate-900 dark:hover:border-slate-300">' + esc(btnLabel.replace(/^\+ /, '')) + '</button>' : '';
   return '<div class="text-center py-14 text-slate-500 dark:text-slate-400">' +
-    '<div class="text-4xl opacity-50 mb-3">' + icon + '</div>' +
-    '<div class="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">' + esc(text) + '</div>' + b +
+    '<div class="text-sm text-slate-600 dark:text-slate-400">' + esc(text) + '</div>' + b +
   '</div>';
 }
 
 function dayBadge(s) {
-  var map = {
-    present: 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300',
-    absent: 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300',
-    leave: 'bg-cyan-100 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300',
-    holiday: 'bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300'
-  };
-  return '<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ' + (map[s] || 'bg-slate-100 text-slate-700') + '">' + s + '</span>';
+  var c = { present: 'emerald', absent: 'red', leave: 'cyan', holiday: 'violet' }[s] || 'slate';
+  return statusDot(c, s.charAt(0).toUpperCase() + s.slice(1));
 }
 function bioBadge(b) {
   var map = {
@@ -583,7 +578,7 @@ function empRowHtml(e) {
   return '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
     '<td class="px-4 py-3 border-b border-slate-100 dark:border-slate-800">' +
       '<div class="flex items-center gap-3 cursor-pointer" onclick="goto(\'employeeProfile\',\'' + e.id + '\')">' +
-        '<div class="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-xs font-semibold shrink-0">' + initials(e.name) + '</div>' +
+        '<div class="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-700 grid place-items-center text-slate-700 dark:text-slate-100 text-xs font-semibold shrink-0">' + initials(e.name) + '</div>' +
         '<div class="min-w-0"><div class="text-sm font-medium truncate">' + esc(e.name) + '</div>' +
         '<div class="text-xs text-slate-500 dark:text-slate-400 truncate">' + esc(e.position || e.type) + '</div></div>' +
       '</div>' +
@@ -600,7 +595,7 @@ function empRowHtml(e) {
         '<button onclick="goto(\'employeeProfile\',\'' + e.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">View</button>' +
         '<button onclick="editEmployee(\'' + e.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Edit</button>' +
         (e.status === 'archived'
-          ? '<button onclick="restoreEmployee(\'' + e.id + '\')" class="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs">Restore</button>'
+          ? '<button onclick="restoreEmployee(\'' + e.id + '\')" class="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs">Restore</button>'
           : '<button onclick="archiveEmployee(\'' + e.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Archive</button>') +
       '</div>' +
     '</td>' +
@@ -641,7 +636,7 @@ function renderEmployees() {
   html += '<div class="flex flex-wrap gap-3 items-center p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">';
   html += '<div class="relative flex-1 min-w-[200px] max-w-sm">';
   html += '<input type="text" placeholder="Search name, ID, biometric…" value="' + esc(empSearch) + '" oninput="empSearch=this.value;renderEmployees()" class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">';
-  html += '<span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span></div>';
+  html += '<svg class="ico absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></div>';
   html += '<select onchange="empFilterStatus=this.value;renderEmployees()" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">';
   var opts = [['active','Active'],['probationary','Probationary'],['inactive','Inactive'],['archived','Archived'],['all','All']];
   for (var o = 0; o < opts.length; o++) html += '<option value="' + opts[o][0] + '"' + (empFilterStatus === opts[o][0] ? ' selected' : '') + '>' + opts[o][1] + '</option>';
@@ -680,7 +675,7 @@ function renderEmployees() {
 function renderEmployeeProfile() {
   var emp = getEmployee(currentPageParam);
   if (!emp || !canAccessBranch(emp.branchId)) { goto('employees'); return; }
-  document.getElementById('topbarTitle').innerHTML = esc(emp.name) + '<span class="text-xs md:text-sm text-slate-500 font-normal ml-2 pl-2 border-l border-slate-300 dark:border-slate-700">' + esc(emp.position || emp.type) + '</span>';
+  document.getElementById('topbarTitle').innerHTML = esc(emp.name) + '<span class="hidden xl:inline text-[13px] text-slate-500 font-normal ml-3">' + esc(emp.position || emp.type) + '</span>';
   document.getElementById('topbarActions').innerHTML = '<button onclick="goto(\'employees\')" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">← Back</button>' +
     '<button onclick="editEmployee(\'' + emp.id + '\')" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">Edit</button>';
 
@@ -691,7 +686,7 @@ function renderEmployeeProfile() {
   var html = '';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 mb-5">';
   html += '<div class="flex flex-wrap gap-4">';
-  html += '<div class="w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-xl font-semibold shrink-0">' + initials(emp.name) + '</div>';
+  html += '<div class="w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-700 grid place-items-center text-slate-700 dark:text-slate-100 text-xl font-semibold shrink-0">' + initials(emp.name) + '</div>';
   html += '<div class="flex-1 min-w-[220px]">';
   html += '<div class="text-xl font-bold">' + esc(emp.name) + '</div>';
   html += '<div class="text-sm text-slate-500 dark:text-slate-400 mt-1">' + esc(emp.position || '—') + ' · ' + esc(emp.department || 'No department') + '</div>';
@@ -1040,7 +1035,7 @@ function renderAttendance() {
 
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="flex flex-wrap gap-2 items-center p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">';
-  html += '<div class="relative flex-1 min-w-[180px] max-w-xs"><input type="text" placeholder="Search employee…" value="' + esc(attSearch) + '" oninput="attSearch=this.value;renderAttendance()" class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span></div>';
+  html += '<div class="relative flex-1 min-w-[180px] max-w-xs"><input type="text" placeholder="Search employee…" value="' + esc(attSearch) + '" oninput="attSearch=this.value;renderAttendance()" class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"><svg class="ico absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></div>';
 
   if (showBranchCol) {
     html += '<select onchange="attBranchFilter=this.value;renderAttendance()" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="">All Branches</option>';
@@ -1086,11 +1081,11 @@ function renderAttendance() {
       var leaveRecord = leaveMap[(a.empId || '') + '|' + a.date];
       html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(a.date) + '</td>';
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-[10px] font-semibold shrink-0">' + initials(e.name) + '</div><div><div class="text-xs font-medium">' + esc(e.name) + '</div><div class="text-[10px] text-slate-500">' + esc(e.empId || '') + '</div></div></div></td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 grid place-items-center text-slate-700 dark:text-slate-100 text-[10px] font-semibold shrink-0">' + initials(e.name) + '</div><div><div class="text-xs font-medium">' + esc(e.name) + '</div><div class="text-[10px] text-slate-500">' + esc(e.empId || '') + '</div></div></div></td>';
       if (showBranchCol) html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + esc(getBranchName(a.branchId)) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + esc(e.department || '—') + '</td>';
       var corr = openCorrectionOn(a.empId, a.date);
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (corr ? ' <button onclick="openDisputeDetail(\'' + corr.id + '\')" class="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 ml-1" title="Employee asked to correct this day">⚑ ' + esc(corr.ticketNo) + '</button>' : '') + (leaveRecord ? ' <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 ml-1">' + esc(leaveTypeLabel(leaveRecord.leaveType).toUpperCase()) + '</span>' : '') + '</td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (corr ? ' <button onclick="openDisputeDetail(\'' + corr.id + '\')" class="ml-2 text-[12px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-2 decoration-slate-300 dark:decoration-slate-600" title="Employee asked to correct this day">' + esc(corr.ticketNo) + '</button>' : '') + (leaveRecord ? ' <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 ml-1">' + esc(leaveTypeLabel(leaveRecord.leaveType).toUpperCase()) + '</span>' : '') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + bioBadge(a.bioStatus) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeIn || '—') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeOut || '—') + '</td>';
@@ -1147,7 +1142,7 @@ function renderLeaves() {
 
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="flex flex-wrap gap-2 items-center p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">';
-  html += '<div class="relative flex-1 min-w-[180px] max-w-xs"><input type="text" placeholder="Search employee…" value="' + esc(leaveSearch) + '" oninput="leaveSearch=this.value;renderLeaves()" class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span></div>';
+  html += '<div class="relative flex-1 min-w-[180px] max-w-xs"><input type="text" placeholder="Search employee…" value="' + esc(leaveSearch) + '" oninput="leaveSearch=this.value;renderLeaves()" class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"><svg class="ico absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></div>';
   html += '<select onchange="leaveTypeFilter=this.value;renderLeaves()" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="">All Types</option>';
   for (var t = 0; t < LEAVE_TYPES.length; t++) html += '<option value="' + LEAVE_TYPES[t].id + '"' + (leaveTypeFilter === LEAVE_TYPES[t].id ? ' selected' : '') + '>' + LEAVE_TYPES[t].label + '</option>';
   html += '</select>';
@@ -1174,7 +1169,7 @@ function renderLeaves() {
       var e = getEmployee(l.empId) || { name: '?', empId: '' };
       var statusColor = { approved: 'emerald', pending: 'amber', rejected: 'red', cancelled: 'slate' }[l.status] || 'slate';
       html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-[10px] font-semibold shrink-0">' + initials(e.name) + '</div><div><div class="text-xs font-medium">' + esc(e.name) + '</div><div class="text-[10px] text-slate-500">' + esc(e.empId || '') + '</div></div></div></td>';
+      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 grid place-items-center text-slate-700 dark:text-slate-100 text-[10px] font-semibold shrink-0">' + initials(e.name) + '</div><div><div class="text-xs font-medium">' + esc(e.name) + '</div><div class="text-[10px] text-slate-500">' + esc(e.empId || '') + '</div></div></div></td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">' + leaveTypeBadge(l.leaveType) + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(l.startDate) + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(l.endDate) + '</td>';
@@ -1183,7 +1178,7 @@ function renderLeaves() {
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-' + statusColor + '-100 dark:bg-' + statusColor + '-950/40 text-' + statusColor + '-700 dark:text-' + statusColor + '-300">' + l.status + '</span></td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1 flex-wrap">';
       if (l.status === 'pending') {
-        html += '<button onclick="approveLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs">Approve</button>';
+        html += '<button onclick="approveLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs">Approve</button>';
         html += '<button onclick="rejectLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs">Reject</button>';
       } else if (l.status === 'approved') {
         html += '<button onclick="cancelLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs">Cancel</button>';
@@ -1375,6 +1370,7 @@ var payrollEmpFilter = '';
 
 function renderPayroll() {
   document.getElementById('topbarActions').innerHTML = '';
+  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0';
   var html = '<div class="inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-4">';
   html += '<button class="pay-tab px-4 py-1.5 rounded-lg text-xs font-medium" onclick="payrollTab=\'summary\';renderPayroll()">Payroll Summary</button>';
   html += '<button class="pay-tab px-4 py-1.5 rounded-lg text-xs font-medium" onclick="payrollTab=\'types\';renderPayroll()">Deduction Types</button>';
@@ -1411,9 +1407,9 @@ function renderPayrollSummary() {
   for (var i = 0; i < rows.length; i++) { totalGross += rows[i].p.gross; totalNet += rows[i].p.netPay; totalDed += rows[i].p.totalDed; }
 
   document.getElementById('topbarActions').innerHTML =
-    '<button onclick="exportPayrollCSV()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">⬇ CSV</button>' +
-    '<button onclick="openPrintReport()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">🖨 Print</button>' +
-    '<button onclick="finalizePayroll()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">✓ Finalize</button>';
+    '<button onclick="exportPayrollCSV()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Export CSV</button>' +
+    '<button onclick="openPrintReport()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Print</button>' +
+    '<button onclick="finalizePayroll()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">Finalize</button>';
 
   var showBranchCol = isAdmin() && getBranchContext() === 'all';
   var html = '';
@@ -1456,7 +1452,7 @@ function renderPayrollSummary() {
       var emp = rows[r].emp, p = rows[r].p;
       var isWarning = p.netPay < (p.gross * 0.5) && p.gross > 0;
       html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50' + (isWarning ? ' bg-amber-50 dark:bg-amber-950/20' : '') + '">';
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-[10px] font-semibold shrink-0">' + initials(emp.name) + '</div><div><div class="text-xs font-medium">' + esc(emp.name) + '</div><div class="text-[10px] text-slate-500">' + esc(emp.empId || '') + '</div></div></div></td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 grid place-items-center text-slate-700 dark:text-slate-100 text-[10px] font-semibold shrink-0">' + initials(emp.name) + '</div><div><div class="text-xs font-medium">' + esc(emp.name) + '</div><div class="text-[10px] text-slate-500">' + esc(emp.empId || '') + '</div></div></div></td>';
       if (showBranchCol) html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + esc(getBranchName(emp.branchId)) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800">' + emp.type + '</span></td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + p.daysPresent + '</td>';
@@ -1468,7 +1464,7 @@ function renderPayrollSummary() {
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-red-600">' + fmt$(p.govtDed) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-red-600">' + fmt$(p.customDedTotal) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-red-600">' + fmt$(p.totalDed) + '</td>';
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right font-semibold">' + fmt$(p.netPay) + (isWarning ? ' ⚠️' : '') + '</td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right font-semibold">' + fmt$(p.netPay) + (isWarning ? ' <span class="text-amber-600" title="Net pay below 50% of gross">!</span>' : '') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><button onclick="showPayslip(\'' + emp.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Payslip</button></td>';
       html += '</tr>';
     }
@@ -1492,7 +1488,7 @@ function renderDeductionTypesTab() {
   document.getElementById('topbarActions').innerHTML = '<button onclick="openAddDedType()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Add Type</button>';
   var types = scopedDeductionTypes();
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-4 border-blue-500 rounded px-4 py-3">';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3">';
   html += '<strong>Late, Undertime, Absence</strong> carry an optional rate (0 = use employee\'s own rate). <strong>Cash Advance, Cash Bond, custom fixed</strong> take an amount at assignment. <strong>Government contributions</strong> are on the employee profile.';
   html += '</div>';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
@@ -1543,7 +1539,7 @@ function renderEmployeeAssignmentsTab() {
     byEmp[list[i].empId].push(list[i]);
   }
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-4 border-blue-500 rounded px-4 py-3">Assign fixed deductions (loans, cash advances, cash bonds) to specific employees.</div>';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3">Assign fixed deductions (loans, cash advances, cash bonds) to specific employees.</div>';
   html += renderCashAdvanceRequests(pendingReqs);
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Employee Deduction Assignments</div><div class="text-xs text-slate-500 mt-0.5">' + list.length + ' active</div></div>';
@@ -1556,7 +1552,7 @@ function renderEmployeeAssignmentsTab() {
       for (var j = 0; j < deds.length; j++) {
         var dd = deds[j]; var t = getDeductionType(dd.typeId);
         html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">';
-        if (j === 0) html += '<td rowspan="' + deds.length + '" class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 align-top"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-[10px] font-semibold shrink-0">' + initials(e ? e.name : '?') + '</div><div><div class="text-xs font-medium">' + esc(e ? e.name : '?') + '</div><div class="text-[10px] text-slate-500">' + esc(e ? e.empId : '') + '</div></div></div></td>';
+        if (j === 0) html += '<td rowspan="' + deds.length + '" class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 align-top"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 grid place-items-center text-slate-700 dark:text-slate-100 text-[10px] font-semibold shrink-0">' + initials(e ? e.name : '?') + '</div><div><div class="text-xs font-medium">' + esc(e ? e.name : '?') + '</div><div class="text-[10px] text-slate-500">' + esc(e ? e.empId : '') + '</div></div></div></td>';
         html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 font-medium">' + esc(t ? t.name : 'Unknown') + '</td>';
         html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + (dd.amount > 0 ? fmt$(dd.amount) : '—') + '</td>';
         html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + dd.frequency.replace('_', ' ') + '</td>';
@@ -1765,7 +1761,7 @@ function showPayslip(empId) {
   }
   if (p.netPay < (p.gross * 0.5) && p.gross > 0) {
     html += '<div class="mb-4 border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-4 py-3 rounded text-xs">';
-    html += '<strong>⚠ Warning:</strong> Net pay has fallen below 50% of gross due to heavy deductions.';
+    html += '<strong>Warning:</strong> Net pay has fallen below 50% of gross due to heavy deductions.';
     html += '</div>';
   }
   html += '<div class="flex flex-wrap justify-between items-start gap-3 pb-4 mb-4 border-b border-slate-200 dark:border-slate-800">';
@@ -1848,7 +1844,7 @@ async function finalizePayroll() {
     (existing
       ? period.label + ' was already finalized on ' + fmtDateTime(existing.finalizedAt) + '. Re-finalizing replaces the snapshot employees see. Loan balances will NOT be deducted again.'
       : 'Finalize payroll for ' + period.label + '? Loan balances will be deducted automatically and employees will see this as their final payslip.') +
-    (openDisp ? '\n\n⚠ ' + openDisp + ' pay dispute' + (openDisp > 1 ? 's are' : ' is') + ' still open for this period.' : ''),
+    (openDisp ? '\n\nNote: ' + openDisp + ' pay dispute' + (openDisp > 1 ? 's are' : ' is') + ' still open for this period.' : ''),
     { icon: openDisp ? 'warning' : 'question', confirmText: existing ? 'Re-finalize' : 'Finalize payroll' }
   );
   if (!ok) return;
@@ -1933,15 +1929,15 @@ function renderDashboard() {
   html += renderAttentionPanel();
 
   if (!scopedEmployees().length) {
-    html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-4 border-blue-500 rounded px-4 py-3">👋 <strong>Welcome to PayTrack CRM.</strong> Add employees, then import biometric data or log attendance manually.</div>';
+    html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3"><strong>Welcome to PayTrack.</strong> Add employees, then import biometric data or log attendance manually.</div>';
     html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">' + emptyState('◍', 'Get started', '+ Add Employee', 'openAddEmployee()') + '</div>';
   } else {
     html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden mb-5">';
-    html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">🏆 Period Highlights</div><div class="text-xs text-slate-500 mt-0.5">' + esc(period.label) + '</div></div>';
-    html += '<div class="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">';
-    html += '<div class="p-4 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900"><div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Most Present</div><div class="text-sm font-semibold mt-1.5">' + (mostPresent.length ? esc(mostPresent.join(', ')) + ' <span class="text-xs font-normal text-slate-500">(' + maxPresent + ' days)</span>' : '—') + '</div></div>';
-    html += '<div class="p-4 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900"><div class="text-[10px] font-bold uppercase tracking-wider text-red-700 dark:text-red-300">Most Absent</div><div class="text-sm font-semibold mt-1.5">' + (mostAbsent.length ? esc(mostAbsent.join(', ')) + ' <span class="text-xs font-normal text-slate-500">(' + maxAbsent + ' days)</span>' : '—') + '</div></div>';
-    html += '<div class="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900"><div class="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">Most Late</div><div class="text-sm font-semibold mt-1.5">' + (mostLate.length ? esc(mostLate.join(', ')) + ' <span class="text-xs font-normal text-slate-500">(' + maxLate + ' min)</span>' : '—') + '</div></div>';
+    html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Period highlights</div><div class="text-xs text-slate-500 mt-0.5">' + esc(period.label) + '</div></div>';
+    html += '<div class="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800">';
+    html += '<div class="px-4 py-4"><div class="text-[12px] text-slate-500 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Most Present</div><div class="text-sm font-semibold mt-1.5">' + (mostPresent.length ? esc(mostPresent.join(', ')) + ' <span class="text-xs font-normal text-slate-500">(' + maxPresent + ' days)</span>' : '—') + '</div></div>';
+    html += '<div class="px-4 py-4"><div class="text-[12px] text-slate-500 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>Most Absent</div><div class="text-sm font-semibold mt-1.5">' + (mostAbsent.length ? esc(mostAbsent.join(', ')) + ' <span class="text-xs font-normal text-slate-500">(' + maxAbsent + ' days)</span>' : '—') + '</div></div>';
+    html += '<div class="px-4 py-4"><div class="text-[12px] text-slate-500 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Most Late</div><div class="text-sm font-semibold mt-1.5">' + (mostLate.length ? esc(mostLate.join(', ')) + ' <span class="text-xs font-normal text-slate-500">(' + maxLate + ' min)</span>' : '—') + '</div></div>';
     html += '</div></div>';
 
     var showBranchCol = isAdmin() && getBranchContext() === 'all';
@@ -1957,7 +1953,7 @@ function renderDashboard() {
     for (var r = 0; r < max; r++) {
       var emp2 = rows[r].emp, p2 = rows[r].p;
       html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-[10px] font-semibold shrink-0">' + initials(emp2.name) + '</div><div><div class="text-xs font-medium">' + esc(emp2.name) + '</div><div class="text-[10px] text-slate-500">' + esc(emp2.empId || '') + '</div></div></div></td>';
+      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 grid place-items-center text-slate-700 dark:text-slate-100 text-[10px] font-semibold shrink-0">' + initials(emp2.name) + '</div><div><div class="text-xs font-medium">' + esc(emp2.name) + '</div><div class="text-[10px] text-slate-500">' + esc(emp2.empId || '') + '</div></div></div></td>';
       if (showBranchCol) html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + esc(getBranchName(emp2.branchId)) + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800">' + emp2.type + '</span></td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + p2.daysPresent + '</td>';
@@ -2021,7 +2017,7 @@ function renderImportPage() {
   document.getElementById('topbarActions').innerHTML = '<button onclick="startImport()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">↑ New Import</button>';
   var batches = scopedImportBatches();
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-4 border-blue-500 rounded px-4 py-3">📥 <strong>Biometric USB Import.</strong> Export attendance from your biometric device to USB, then upload. CSV, TXT, TSV supported.</div>';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3"><strong>Biometric USB Import.</strong> Export attendance from your biometric device to USB, then upload. CSV, TXT, TSV supported.</div>';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Recent Import Batches</div><div class="text-xs text-slate-500 mt-0.5">' + batches.length + ' batches</div></div>';
   if (batches.length) {
@@ -2080,7 +2076,7 @@ function openImportModal() {
   var el = document.createElement('div');
   el.id = 'importModalTemp';
   el.className = 'fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4';
-  el.innerHTML = '<div class="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-800"><div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between"><div class="font-semibold">Biometric Import</div><button onclick="closeImport()" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button></div><div class="p-5" id="importBody"></div></div>';
+  el.innerHTML = '<div class="bg-white dark:bg-slate-900 rounded-xl w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-xl border border-slate-200 dark:border-slate-800"><div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between"><div class="font-semibold">Biometric Import</div><button onclick="closeImport()" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button></div><div class="p-5" id="importBody"></div></div>';
   document.body.appendChild(el);
   renderImportStep();
 }
@@ -2121,10 +2117,10 @@ function renderImportStep() {
     body.innerHTML = bar +
       '<div class="mb-4 text-xs bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-l-4 border-blue-500 rounded px-3 py-2">File: <strong>' + esc(importState.fileName) + '</strong> — ' + importState.rawRows.length + ' rows</div>' +
       '<div class="grid grid-cols-2 gap-3 mb-4">' +
-      '<div><label class="block text-xs font-semibold mb-1">Employee/Biometric ID *</label><select id="mapEmpId" onchange="updateMapping()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">' + selOpt(importState.mapping.empId) + '</select></div>' +
-      '<div><label class="block text-xs font-semibold mb-1">Date *</label><select id="mapDate" onchange="updateMapping()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">' + selOpt(importState.mapping.date) + '</select></div>' +
-      '<div><label class="block text-xs font-semibold mb-1">Time</label><select id="mapTime" onchange="updateMapping()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">' + selOpt(importState.mapping.time) + '</select></div>' +
-      '<div><label class="block text-xs font-semibold mb-1">IN/OUT type (optional)</label><select id="mapType" onchange="updateMapping()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">' + selOpt(importState.mapping.type) + '</select></div>' +
+      '<div><label class="block text-[13px] font-medium mb-1">Employee/Biometric ID *</label><select id="mapEmpId" onchange="updateMapping()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">' + selOpt(importState.mapping.empId) + '</select></div>' +
+      '<div><label class="block text-[13px] font-medium mb-1">Date *</label><select id="mapDate" onchange="updateMapping()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">' + selOpt(importState.mapping.date) + '</select></div>' +
+      '<div><label class="block text-[13px] font-medium mb-1">Time</label><select id="mapTime" onchange="updateMapping()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">' + selOpt(importState.mapping.time) + '</select></div>' +
+      '<div><label class="block text-[13px] font-medium mb-1">IN/OUT type (optional)</label><select id="mapType" onchange="updateMapping()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">' + selOpt(importState.mapping.type) + '</select></div>' +
       '</div>' +
       '<div class="flex justify-end gap-2"><button onclick="importState.step=1;renderImportStep()" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">← Back</button>' +
       '<button onclick="parseImportRecords()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium">Parse & Preview →</button></div>';
@@ -2335,7 +2331,7 @@ function commitImport() {
 function renderReports() {
   var period = selectedPeriod();
   var html = '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">';
-  html += cardReport('🖨 Combined Print Report', 'Printable payroll + deductions report. Group by department, one per employee, or single table.', 'Open Print Report', 'openPrintReport()', 'primary');
+  html += cardReport('Combined print report', 'Printable payroll + deductions report. Group by department, one per employee, or single table.', 'Open Print Report', 'openPrintReport()', 'primary');
   html += cardReport('Payroll Summary', 'Computed payroll for ' + (period ? esc(period.label) : '—'), 'Export CSV', 'exportPayrollCSV()');
   html += cardReport('Attendance Register', 'All attendance entries for the period.', 'Export CSV', 'exportAttendanceCSV()');
   html += cardReport('Employee Directory', 'Full employee list for this branch.', 'Export CSV', 'exportEmployeesCSV()');
@@ -2345,13 +2341,13 @@ function renderReports() {
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">';
   html += '<div class="font-semibold text-sm mb-1">Backup & Restore</div>';
   html += '<p class="text-xs text-slate-500 mb-4">Full JSON backup or restore.</p>';
-  html += '<div class="flex gap-2"><button onclick="exportBackup()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium">⬇ Backup</button>';
+  html += '<div class="flex gap-2"><button onclick="exportBackup()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium">Download backup</button>';
   html += '<label class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer">↑ Restore<input type="file" accept=".json" style="display:none" onchange="importBackup(this)"></label></div></div>';
   html += '</div>';
   document.getElementById('contentInner').innerHTML = html;
 }
 function cardReport(title, desc, btnLabel, btnAction, variant) {
-  var cls = variant === 'primary' ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white';
+  var cls = variant === 'primary' ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'border border-slate-300 dark:border-slate-700 hover:border-slate-900 dark:hover:border-slate-300';
   return '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">' +
     '<div class="font-semibold text-sm mb-1">' + title + '</div>' +
     '<p class="text-xs text-slate-500 mb-4">' + desc + '</p>' +
@@ -2704,7 +2700,7 @@ function renderActivity() {
   html += '<div class="text-xs text-slate-500 mt-0.5">' + logs.length + ' of ' + scopedLogs().length + ' event' + (scopedLogs().length === 1 ? '' : 's') + '</div></div>';
 
   html += '<div class="flex flex-wrap gap-2 items-center p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">';
-  html += '<div class="relative flex-1 min-w-[180px] max-w-xs"><input type="text" placeholder="Search…" value="' + esc(logSearch) + '" oninput="logSearch=this.value;renderActivity()" class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span></div>';
+  html += '<div class="relative flex-1 min-w-[180px] max-w-xs"><input type="text" placeholder="Search…" value="' + esc(logSearch) + '" oninput="logSearch=this.value;renderActivity()" class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"><svg class="ico absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></div>';
 
   html += '<select onchange="logActionFilter=this.value;renderActivity()" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="">All Actions</option>';
   for (var a = 0; a < actionKeys.length; a++) html += '<option value="' + esc(actionKeys[a]) + '"' + (logActionFilter === actionKeys[a] ? ' selected' : '') + '>' + esc(actionKeys[a]) + '</option>';
@@ -2748,10 +2744,10 @@ function renderActivity() {
       html += '<div class="flex-1 min-w-0">';
       html += '<div class="text-sm">' + esc(l.description || '(no description)') + '</div>';
       html += '<div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap gap-2">';
-      html += '<span>👤 ' + esc(l.userName || 'system') + '</span>';
-      if (l.entityType) html += '<span>📄 ' + esc(l.entityType) + '</span>';
-      if (l.branchId) html += '<span>🏢 ' + esc(getBranchName(l.branchId)) + '</span>';
-      html += '<span>🕒 ' + new Date(l.ts).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) + '</span>';
+      html += '<span>' + esc(l.userName || 'system') + '</span>';
+      if (l.entityType) html += '<span>' + esc(l.entityType) + '</span>';
+      if (l.branchId) html += '<span>' + esc(getBranchName(l.branchId)) + '</span>';
+      html += '<span>' + new Date(l.ts).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) + '</span>';
       html += '</div></div></div>';
     }
   } else {
@@ -2782,7 +2778,7 @@ function renderBranches() {
   document.getElementById('topbarActions').innerHTML = '<button onclick="openAddBranch()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Add Branch</button>';
 
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-4 border-blue-500 rounded px-4 py-3">Admin only. Each branch has its own isolated employees, attendance, deductions, and payroll.</div>';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3">Admin only. Each branch has its own isolated employees, attendance, deductions, and payroll.</div>';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Branches</div><div class="text-xs text-slate-500 mt-0.5">' + state.branches.length + ' total</div></div>';
   if (state.branches.length) {
@@ -2894,7 +2890,7 @@ function renderUsers() {
   if (!requireAdmin()) { goto('dashboard'); return; }
   document.getElementById('topbarActions').innerHTML = '<button onclick="openAddUser()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Add User</button>';
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-4 border-blue-500 rounded px-4 py-3">Admin only. Create branch accounts and grant access to specific branches.</div>';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-slate-900 dark:border-slate-300 rounded-none px-4 py-3">Admin only. Create branch accounts and grant access to specific branches.</div>';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">User Accounts</div><div class="text-xs text-slate-500 mt-0.5">' + state.users.length + ' total</div></div>';
   html += '<div class="w-full overflow-x-auto"><table class="w-full min-w-[800px] text-sm"><thead class="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase tracking-wider text-slate-500"><tr>';
