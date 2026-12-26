@@ -2,41 +2,36 @@
    PayTrack design system: one source for the admin app, the
    staff sign-in and the employee portal.
 
-   Look: soft lavender canvas, white rounded cards with gentle
-   violet-tinted shadows, a violet primary and a pink accent for
-   feature cards. Poppins for text, IBM Plex Mono for IDs and times.
+   Look: flat and quiet. Neutral greys, white surfaces with 1px
+   hairlines, no drop shadows on content, one indigo accent used
+   only for actions and the current selection. Geist for text,
+   Geist Mono for IDs and times. Icons are 1.6px line glyphs that
+   sit inline with text: no tiles, no gradients.
 
    Existing markup uses Tailwind's palette names (blue-600, slate-200,
    …). They are remapped here so the whole app changes in one place.
    Must load right after the Tailwind CDN script.
    ================================================================= */
 (function () {
-  // Cool lavender greys: canvas, text, hairlines
-  var mist = {
-    50: '#f7f7fc', 100: '#f0f0f8', 200: '#e5e5f1', 300: '#cfcfe0', 400: '#a6a6bf',
-    500: '#7e7e99', 600: '#5f5f7a', 700: '#45455e', 800: '#2d2d45', 900: '#202036', 950: '#161627'
+  var grey = {
+    50: '#f7f7f8', 100: '#f0f0f2', 200: '#e4e4e8', 300: '#d1d1d7', 400: '#a1a1ab',
+    500: '#71717b', 600: '#56565f', 700: '#3f3f46', 800: '#27272b', 900: '#1a1a1e', 950: '#111113'
   };
-  // Primary: violet
-  var violet = {
-    50: '#f4f2fe', 100: '#e9e5fc', 200: '#d5cdf8', 300: '#b8aaf1', 400: '#9986e7', 500: '#7f6adc',
-    600: '#6c57d0', 700: '#5b47b9', 800: '#4a3b95', 900: '#3c3178', 950: '#251e4b'
-  };
-  // Accent: pink
-  var pink = {
-    50: '#fef1f6', 100: '#fde3ec', 200: '#fac6d9', 300: '#f6a0bd', 400: '#f07ea4', 500: '#e9618d',
-    600: '#d94a7a', 700: '#b83a64', 800: '#942f52', 900: '#782845', 950: '#481427'
+  var indigo = {
+    50: '#f2f3fe', 100: '#e5e7fc', 200: '#cdd0f8', 300: '#a9aef1', 400: '#8188e6', 500: '#6168da',
+    600: '#4c52cc', 700: '#4045b0', 800: '#36398d', 900: '#2e3171', 950: '#1c1d44'
   };
   var green = {
-    50: '#ecfbf3', 100: '#d3f5e2', 200: '#a8eac6', 300: '#72d9a4', 400: '#43c482', 500: '#26ad69',
-    600: '#1c8f55', 700: '#197246', 800: '#185b3a', 900: '#154b31', 950: '#082a1b'
+    50: '#effaf3', 100: '#d8f3e1', 200: '#b2e6c5', 300: '#7fd2a1', 400: '#4bb87b', 500: '#2a9d5f',
+    600: '#1f7f4b', 700: '#1b653e', 800: '#195034', 900: '#16422c', 950: '#0a2517'
   };
   var amber = {
-    50: '#fff8eb', 100: '#feedc7', 200: '#fdd98a', 300: '#fcc14d', 400: '#fbab24', 500: '#f08c0b',
-    600: '#d46a06', 700: '#b04b09', 800: '#8f3a0f', 900: '#763010', 950: '#441704'
+    50: '#fdf8ec', 100: '#f9ecc9', 200: '#f2d68f', 300: '#ebbb55', 400: '#e5a12f', 500: '#d4841a',
+    600: '#b86513', 700: '#934a13', 800: '#783c16', 900: '#653316', 950: '#3a1908'
   };
   var red = {
-    50: '#fef2f2', 100: '#fde3e3', 200: '#fccbcb', 300: '#f9a6a6', 400: '#f37474', 500: '#e84a4a',
-    600: '#d33030', 700: '#b12525', 800: '#922323', 900: '#792323', 950: '#420e0e'
+    50: '#fdf3f3', 100: '#fbe4e4', 200: '#f8cdcd', 300: '#f2a8a8', 400: '#e97777', 500: '#dc4f4f',
+    600: '#c63636', 700: '#a62a2a', 800: '#892626', 900: '#722525', 950: '#3e0f0f'
   };
 
   window.tailwind = window.tailwind || {};
@@ -45,34 +40,33 @@
     theme: {
       extend: {
         fontFamily: {
-          sans: ['Poppins', 'system-ui', '-apple-system', 'sans-serif'],
-          mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          sans: ['Geist', 'system-ui', '-apple-system', 'sans-serif'],
+          mono: ['"Geist Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
         },
         maxWidth: { app: '1400px' },
         colors: {
-          slate: mist, gray: mist, zinc: mist, neutral: mist, stone: mist,
-          blue: violet, indigo: violet, violet: violet, purple: violet, sky: violet, cyan: violet, teal: violet,
-          pink: pink, fuchsia: pink, rose: pink,
+          slate: grey, gray: grey, zinc: grey, neutral: grey, stone: grey,
+          blue: indigo, indigo: indigo, violet: indigo, purple: indigo, sky: indigo, cyan: indigo, teal: indigo,
+          pink: indigo, fuchsia: indigo, rose: red,
           emerald: green, green: green, lime: green,
           amber: amber, yellow: amber, orange: amber,
           red: red
         },
-        borderRadius: { sm: '6px', DEFAULT: '8px', md: '10px', lg: '14px', xl: '18px', '2xl': '22px', '3xl': '28px' },
+        borderRadius: { sm: '4px', DEFAULT: '6px', md: '6px', lg: '8px', xl: '10px', '2xl': '12px', '3xl': '14px' },
+        // Content is flat; only floating layers (menus, dialogs) get a shadow
         boxShadow: {
-          sm: '0 2px 8px -4px rgb(76 64 170 / .14)',
-          DEFAULT: '0 6px 18px -10px rgb(76 64 170 / .22)',
-          md: '0 10px 28px -14px rgb(76 64 170 / .26)',
-          lg: '0 18px 40px -18px rgb(76 64 170 / .32)',
-          xl: '0 28px 64px -24px rgb(40 32 110 / .40)',
-          '2xl': '0 28px 64px -24px rgb(40 32 110 / .40)'
+          sm: 'none', DEFAULT: 'none', md: 'none',
+          lg: '0 8px 24px -12px rgb(17 17 19 / .18)',
+          xl: '0 16px 40px -16px rgb(17 17 19 / .24)',
+          '2xl': '0 16px 40px -16px rgb(17 17 19 / .24)'
         },
-        fontWeight: { bold: '600', extrabold: '700' }
+        fontWeight: { bold: '600', extrabold: '600' }
       }
     }
   };
 })();
 
-/* Line icons shared by the admin app and the portal */
+/* Flat line icons shared by the admin app and the portal */
 var ICONS = {
   home: '<path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h12V9.5"/>',
   people: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3.2 3-5 5.5-5s4.7 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.6 14.2c2.3.2 4 1.8 4.7 4.8"/>',
@@ -97,6 +91,10 @@ var ICONS = {
   plane: '<path d="M3 13.5 21 6l-4.5 14-4-5.5L3 13.5Z"/><path d="m12.5 14.5 4-4"/>',
   sun: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
   moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z"/>',
+  alert: '<path d="M12 4 3 19.5h18L12 4Z"/><path d="M12 10v4M12 17h.01"/>',
+  file: '<path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
   dots: '<circle cx="12" cy="5.5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18.5" r="1"/>'
 };
 function icon(name, cls) {

@@ -57,10 +57,10 @@ function goto(page, param) {
     }
   }
   var t = PAGE_TITLES[page] || [page, ''];
-  var titleHtml = '<div class="text-[12px] text-slate-400 leading-none mb-1.5 truncate">' + esc(t[1] || 'PayTrack') + '</div><div class="text-[21px] font-semibold leading-tight truncate">' + esc(t[0]) + '</div>';
+  var titleHtml = '<span class="truncate">' + esc(t[0]) + '</span>' + (t[1] ? '<span class="hidden 2xl:inline text-[13px] text-slate-500 font-normal ml-2.5">' + esc(t[1]) + '</span>' : '');
   document.getElementById('topbarTitle').innerHTML = titleHtml;
   document.getElementById('topbarActions').innerHTML = '';
-  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0 order-last lg:order-none';
+  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0';
   renderCurrentPage();
   if (window.innerWidth < 768) closeSidebar();
 }
@@ -668,7 +668,7 @@ function renderEmployees() {
 function renderEmployeeProfile() {
   var emp = getEmployee(currentPageParam);
   if (!emp || !canAccessBranch(emp.branchId)) { goto('employees'); return; }
-  document.getElementById('topbarTitle').innerHTML = '<div class="text-[12px] text-slate-400 leading-none mb-1.5 truncate">' + esc(emp.position || emp.type) + '</div><div class="text-[21px] font-semibold leading-tight truncate">' + esc(emp.name) + '</div>';
+  document.getElementById('topbarTitle').innerHTML = '<span class="truncate">' + esc(emp.name) + '</span><span class="hidden xl:inline text-[13px] text-slate-500 font-normal ml-2.5">' + esc(emp.position || emp.type) + '</span>';
   document.getElementById('topbarActions').innerHTML = '<button onclick="goto(\'employees\')" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">← Back</button>' +
     '<button onclick="editEmployee(\'' + emp.id + '\')" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">Edit</button>';
 
@@ -700,7 +700,7 @@ function renderEmployeeProfile() {
     html += statCard('Paid Leave', pay.daysPaidLeave, 'violet');
     html += statCard('Late + UT', (pay.lateMins + pay.utMins) + ' min', 'amber');
     html += statCard('Gross Pay', fmt$(pay.gross), 'emerald');
-    html += statCard('Total Deductions', fmt$(pay.totalDed), 'red');
+    html += statCard('Total Deductions', fmt$(pay.totalDed));
     html += statCard('Net Pay', fmt$(pay.netPay), 'violet');
     html += '</div>';
   }
@@ -800,7 +800,7 @@ function empProfileTab(tab, btn) {
         h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800 text-xs">' + dd.frequency.replace('_', ' ') + '</td>';
         h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800 text-right">' + (dd.balance > 0 ? fmt$(dd.balance) : '—') + '</td>';
         h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + esc(dd.notes || '—') + '</td>';
-        h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800"><button onclick="removeEmployeeDeduction(\'' + dd.id + '\')" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs">Remove</button></td>';
+        h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800"><button onclick="removeEmployeeDeduction(\'' + dd.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs">Remove</button></td>';
         h += '</tr>';
       }
       h += '</tbody></table></div>';
@@ -1086,7 +1086,7 @@ function renderAttendance() {
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + (a.ut || 0) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + (a.ot || 0) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800">' + (a.source || 'manual') + '</span></td>';
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1"><button onclick="editAttendance(\'' + a.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Edit</button><button onclick="deleteAttendance(\'' + a.id + '\')" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs">Del</button></div></td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1"><button onclick="editAttendance(\'' + a.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Edit</button><button onclick="deleteAttendance(\'' + a.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs">Delete</button></div></td>';
       html += '</tr>';
     }
     html += '</tbody></table></div>';
@@ -1172,12 +1172,12 @@ function renderLeaves() {
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1 flex-wrap">';
       if (l.status === 'pending') {
         html += '<button onclick="approveLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs">Approve</button>';
-        html += '<button onclick="rejectLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs">Reject</button>';
+        html += '<button onclick="rejectLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs">Reject</button>';
       } else if (l.status === 'approved') {
         html += '<button onclick="cancelLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs">Cancel</button>';
       }
       html += '<button onclick="editLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs">Edit</button>';
-      html += '<button onclick="deleteLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs">Del</button>';
+      html += '<button onclick="deleteLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs">Delete</button>';
       html += '</div></td></tr>';
     }
     html += '</tbody></table></div>';
@@ -1291,7 +1291,7 @@ async function approveLeave(id) {
   saveState();
   addLog('APPROVE', 'Leave', id, 'Approved leave for ' + (emp ? emp.name : '?'), { employee: emp ? emp.name : null, days: l.days, type: l.leaveType });
   toast('Leave approved.', 'green');
-  renderLeaves();
+  refreshNavBadges(); renderCurrentPage();
 }
 
 async function rejectLeave(id) {
@@ -1311,7 +1311,7 @@ async function rejectLeave(id) {
   saveState();
   addLog('REJECT', 'Leave', id, 'Rejected leave for ' + (emp ? emp.name : '?'), { employee: emp ? emp.name : null, days: l.days });
   toast('Leave rejected.', 'amber');
-  renderLeaves();
+  refreshNavBadges(); renderCurrentPage();
 }
 
 async function cancelLeave(id) {
@@ -1363,7 +1363,7 @@ var payrollEmpFilter = '';
 
 function renderPayroll() {
   document.getElementById('topbarActions').innerHTML = '';
-  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0 order-last lg:order-none';
+  document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0';
   var html = '<div class="inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-4">';
   html += '<button class="pay-tab px-4 py-1.5 rounded-lg text-xs font-medium" onclick="payrollTab=\'summary\';renderPayroll()">Payroll Summary</button>';
   html += '<button class="pay-tab px-4 py-1.5 rounded-lg text-xs font-medium" onclick="payrollTab=\'types\';renderPayroll()">Deduction Types</button>';
@@ -1409,7 +1409,7 @@ function renderPayrollSummary() {
   html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">';
   html += statCard('Total Net Payroll', fmt$(totalNet), 'emerald');
   html += statCard('Total Gross', fmt$(totalGross), 'blue');
-  html += statCard('Total Deductions', fmt$(totalDed), 'red');
+  html += statCard('Total Deductions', fmt$(totalDed));
   html += statCard('Employees', rows.length, 'violet');
   html += '</div>';
 
@@ -1454,9 +1454,9 @@ function renderPayrollSummary() {
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right ' + (p.utMins > 0 ? 'text-amber-600' : '') + '">' + p.utMins + 'm</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right ' + (p.otHrs > 0 ? 'text-emerald-600' : '') + '">' + p.otHrs + 'h</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + fmt$(p.gross) + '</td>';
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-red-600">' + fmt$(p.govtDed) + '</td>';
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-red-600">' + fmt$(p.customDedTotal) + '</td>';
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-red-600">' + fmt$(p.totalDed) + '</td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-slate-600 dark:text-slate-300">' + fmt$(p.govtDed) + '</td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-slate-600 dark:text-slate-300">' + fmt$(p.customDedTotal) + '</td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-slate-600 dark:text-slate-300">' + fmt$(p.totalDed) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right font-semibold">' + fmt$(p.netPay) + (isWarning ? ' <span class="text-amber-600" title="Net pay below 50% of gross">!</span>' : '') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><button onclick="showPayslip(\'' + emp.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Payslip</button></td>';
       html += '</tr>';
@@ -1510,7 +1510,7 @@ function renderDeductionTypesTab() {
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + rateDisp + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + (d.recurring ? '✓ Each cutoff' : '— One-time') + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full ' + (d.active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-500') + '">' + (d.active ? 'Active' : 'Inactive') + '</span></td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1"><button onclick="editDedType(\'' + d.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs">Edit</button><button onclick="deleteDedType(\'' + d.id + '\')" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs">Delete</button></div></td>';
+      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1"><button onclick="editDedType(\'' + d.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs">Edit</button><button onclick="deleteDedType(\'' + d.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs">Delete</button></div></td>';
       html += '</tr>';
     }
     html += '</tbody></table></div>';
@@ -1551,7 +1551,7 @@ function renderEmployeeAssignmentsTab() {
         html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + dd.frequency.replace('_', ' ') + '</td>';
         html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + (dd.balance > 0 ? fmt$(dd.balance) : '—') + '</td>';
         html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + esc(dd.notes || '—') + '</td>';
-        html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><button onclick="removeEmployeeDeduction(\'' + dd.id + '\')" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs">Remove</button></td>';
+        html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><button onclick="removeEmployeeDeduction(\'' + dd.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs">Remove</button></td>';
         html += '</tr>';
       }
     }
@@ -1788,26 +1788,26 @@ function showPayslip(empId) {
   html += '<div class="flex justify-between py-2 text-sm font-bold"><span>Gross Pay</span><span>' + fmt$(p.gross) + '</span></div>';
 
   html += psHead('Attendance Deductions');
-  html += psRow('Absent (' + p.daysAbsent + ' day' + (p.daysAbsent !== 1 ? 's' : '') + ')', '− ' + fmt$(p.absentDed), 'text-red-600');
-  html += psRow('Late (' + p.lateMins + ' min)', '− ' + fmt$(p.lateDed), 'text-red-600');
-  html += psRow('Undertime (' + p.utMins + ' min)', '− ' + fmt$(p.utDed), 'text-red-600');
+  html += psRow('Absent (' + p.daysAbsent + ' day' + (p.daysAbsent !== 1 ? 's' : '') + ')', '− ' + fmt$(p.absentDed), 'text-slate-600 dark:text-slate-300');
+  html += psRow('Late (' + p.lateMins + ' min)', '− ' + fmt$(p.lateDed), 'text-slate-600 dark:text-slate-300');
+  html += psRow('Undertime (' + p.utMins + ' min)', '− ' + fmt$(p.utDed), 'text-slate-600 dark:text-slate-300');
 
   html += psHead('Government Contributions');
-  html += psRow('SSS', '− ' + fmt$(p.sssDed), 'text-red-600');
-  html += psRow('PhilHealth', '− ' + fmt$(p.philHealthDed), 'text-red-600');
-  html += psRow('Pag-IBIG (HDMF)', '− ' + fmt$(p.pagIbigDed), 'text-red-600');
+  html += psRow('SSS', '− ' + fmt$(p.sssDed), 'text-slate-600 dark:text-slate-300');
+  html += psRow('PhilHealth', '− ' + fmt$(p.philHealthDed), 'text-slate-600 dark:text-slate-300');
+  html += psRow('Pag-IBIG (HDMF)', '− ' + fmt$(p.pagIbigDed), 'text-slate-600 dark:text-slate-300');
 
   if (p.customDeds.length) {
     html += psHead('Other Deductions');
-    for (var i = 0; i < p.customDeds.length; i++) html += psRow(esc(p.customDeds[i].name), '− ' + fmt$(p.customDeds[i].amount), 'text-red-600');
+    for (var i = 0; i < p.customDeds.length; i++) html += psRow(esc(p.customDeds[i].name), '− ' + fmt$(p.customDeds[i].amount), 'text-slate-600 dark:text-slate-300');
   }
   var negAdj = p.adjustments.filter(function (a) { return a.amount < 0; });
   if (negAdj.length) {
     html += psHead('Adjustments');
-    for (var na = 0; na < negAdj.length; na++) html += psRow(esc(negAdj[na].label), '− ' + fmt$(-negAdj[na].amount), 'text-red-600');
+    for (var na = 0; na < negAdj.length; na++) html += psRow(esc(negAdj[na].label), '− ' + fmt$(-negAdj[na].amount), 'text-slate-600 dark:text-slate-300');
   }
   html += '<div class="my-4 h-px bg-slate-200 dark:bg-slate-800"></div>';
-  html += psRow('Total Deductions', '− ' + fmt$(p.totalDed), 'text-red-600');
+  html += psRow('Total Deductions', '− ' + fmt$(p.totalDed), 'text-slate-600 dark:text-slate-300');
   html += '<div class="my-4 h-px bg-slate-200 dark:bg-slate-800"></div>';
   html += '<div class="flex justify-between py-2 text-base font-bold"><span>NET PAY</span><span class="text-blue-600 text-xl">' + fmt$(p.netPay) + '</span></div>';
 
@@ -1875,116 +1875,6 @@ async function finalizePayroll() {
 /* =================================================================
    DASHBOARD
    ================================================================= */
-function renderDashboard() {
-  var period = selectedPeriod(); if (!period) return;
-  var activeEmps = scopedEmployees().filter(function (e) { return e.status === 'active'; });
-
-  var rows = [];
-  var totalNet = 0, totalDed = 0, totalOT = 0;
-  var maxPresent = -1, mostPresent = [];
-  var maxAbsent = -1, mostAbsent = [];
-  var maxLate = -1, mostLate = [];
-
-  for (var i = 0; i < activeEmps.length; i++) {
-    var emp = activeEmps[i];
-    var entries = scopedAttendance().filter(function (a) { return a.empId === emp.id && a.date >= period.start && a.date <= period.end; });
-    var p = computePay(emp, period, entries);
-    rows.push({ emp: emp, p: p });
-    totalNet += p.netPay; totalDed += p.totalDed; totalOT += p.otPay;
-    if (p.daysPresent > maxPresent) { maxPresent = p.daysPresent; mostPresent = [emp.name]; }
-    else if (p.daysPresent === maxPresent && maxPresent > 0) mostPresent.push(emp.name);
-    if (p.daysAbsent > maxAbsent) { maxAbsent = p.daysAbsent; mostAbsent = [emp.name]; }
-    else if (p.daysAbsent === maxAbsent && maxAbsent > 0) mostAbsent.push(emp.name);
-    if (p.lateMins > maxLate) { maxLate = p.lateMins; mostLate = [emp.name]; }
-    else if (p.lateMins === maxLate && maxLate > 0) mostLate.push(emp.name);
-  }
-
-  var t = today();
-  var todays = scopedAttendance().filter(function (a) { return a.date === t; });
-  var presentToday = 0, lateToday = 0, absentToday = 0;
-  for (var j = 0; j < todays.length; j++) {
-    if (todays[j].dayStatus === 'present') presentToday++;
-    if ((todays[j].late || 0) > 0) lateToday++;
-    if (todays[j].dayStatus === 'absent') absentToday++;
-  }
-  var missingBio = scopedAttendance().filter(function (a) { return a.date >= period.start && a.date <= period.end && a.bioStatus === 'no_bio'; }).length;
-  var archived = scopedEmployees().filter(function (e) { return e.status === 'archived'; }).length;
-
-  var html = scopedEmployees().length ? dashboardTop(period, activeEmps) : '';
-
-  if (!scopedEmployees().length) {
-    html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-blue-500 rounded-none px-4 py-3"><strong>Welcome to PayTrack.</strong> Add employees, then import biometric data or log attendance manually.</div>';
-    html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">' + emptyState('◍', 'Get started', '+ Add Employee', 'openAddEmployee()') + '</div>';
-  } else {
-
-    var showBranchCol = isAdmin() && getBranchContext() === 'all';
-    html += '<div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden mb-6">';
-    html += '<div class="flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-slate-800"><div><div class="font-semibold">Payroll overview</div><div class="text-xs text-slate-500 mt-0.5">' + esc(period.label) + '</div></div>';
-    html += '<button onclick="payrollTab=\'summary\';goto(\'payroll\')" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium">Full Payroll →</button></div>';
-    html += '<div class="w-full overflow-x-auto"><table class="w-full min-w-[800px] text-sm"><thead class="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase tracking-wider text-slate-500"><tr>';
-    html += '<th class="px-4 py-2.5 text-left font-semibold">Employee</th>';
-    if (showBranchCol) html += '<th class="px-4 py-2.5 text-left font-semibold">Branch</th>';
-    html += '<th class="px-4 py-2.5 text-left font-semibold">Type</th><th class="px-4 py-2.5 text-right font-semibold">Days</th><th class="px-4 py-2.5 text-right font-semibold">PL</th><th class="px-4 py-2.5 text-right font-semibold">Late+UT</th><th class="px-4 py-2.5 text-right font-semibold">OT</th><th class="px-4 py-2.5 text-right font-semibold">Deductions</th><th class="px-4 py-2.5 text-right font-semibold">Net Pay</th>';
-    html += '</tr></thead><tbody>';
-    var max = Math.min(rows.length, 8);
-    for (var r = 0; r < max; r++) {
-      var emp2 = rows[r].emp, p2 = rows[r].p;
-      html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 grid place-items-center text-slate-700 dark:text-slate-100 text-[10px] font-semibold shrink-0">' + initials(emp2.name) + '</div><div><div class="text-xs font-medium">' + esc(emp2.name) + '</div><div class="text-[10px] text-slate-500">' + esc(emp2.empId || '') + '</div></div></div></td>';
-      if (showBranchCol) html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + esc(getBranchName(emp2.branchId)) + '</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800">' + emp2.type + '</span></td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + p2.daysPresent + '</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right ' + (p2.daysPaidLeave > 0 ? 'text-violet-600' : '') + '">' + p2.daysPaidLeave + '</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + (p2.lateMins + p2.utMins) + ' m</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + p2.otHrs + '</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-red-600">' + fmt$(p2.totalDed) + '</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right font-semibold">' + fmt$(p2.netPay) + '</td>';
-      html += '</tr>';
-    }
-    html += '</tbody></table></div></div>';
-  }
-
-  html += '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">';
-  html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
-  html += '<div class="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Recent Activity</div>';
-  html += '<button onclick="goto(\'activity\')" class="text-xs text-blue-600 dark:text-blue-400">View all →</button></div>';
-  html += '<div class="p-4">';
-  var logs = scopedLogs().slice(0, 6);
-  if (logs.length) {
-    for (var L = 0; L < logs.length; L++) {
-      var l = logs[L];
-      var dotColor = 'slate';
-      if (l.action === 'CREATE' || l.action === 'LOGIN' || l.action === 'APPROVE' || l.action === 'IMPORT') dotColor = 'emerald';
-      else if (l.action === 'DELETE' || l.action === 'REJECT' || l.action === 'LOGIN_FAILED') dotColor = 'red';
-      else if (l.action === 'UPDATE' || l.action === 'CANCEL' || l.action === 'REVERT') dotColor = 'amber';
-      else if (l.action === 'LOGOUT' || l.action === 'FINALIZE' || l.action === 'EXPORT') dotColor = 'blue';
-      html += '<div class="flex gap-3 py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-b-0">';
-      html += '<div class="w-2 h-2 rounded-full bg-' + dotColor + '-500 mt-1.5 shrink-0"></div>';
-      html += '<div class="flex-1 min-w-0"><div class="text-xs">' + esc(l.description) + '</div>';
-      html += '<div class="text-[10px] text-slate-500 mt-0.5">' + new Date(l.ts).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) + (l.userName ? ' · ' + esc(l.userName) : '') + '</div></div></div>';
-    }
-  } else html += '<div class="text-xs text-slate-500">No activity yet.</div>';
-  html += '</div></div>';
-
-  html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
-  html += '<div class="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Recent Imports</div>';
-  html += '<button onclick="goto(\'import\')" class="text-xs text-blue-600 dark:text-blue-400">Import →</button></div>';
-  html += '<div class="p-4">';
-  var batches = scopedImportBatches().slice(0, 5);
-  if (batches.length) {
-    for (var B = 0; B < batches.length; B++) {
-      var b = batches[B];
-      html += '<div class="flex gap-3 py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-b-0">';
-      html += '<div class="w-2 h-2 rounded-full bg-blue-500 mt-1.5 shrink-0"></div>';
-      html += '<div class="flex-1 min-w-0"><div class="text-xs">' + esc(b.fileName) + '</div>';
-      html += '<div class="text-[10px] text-slate-500 mt-0.5">' + b.recordsImported + ' records · ' + new Date(b.importedAt).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) + '</div></div></div>';
-    }
-  } else html += '<div class="text-xs text-slate-500">No imports yet.</div>';
-  html += '</div></div></div>';
-
-  document.getElementById('contentInner').innerHTML = html;
-}
-
 /* =================================================================
    IMPORT
    ================================================================= */
@@ -2010,7 +1900,7 @@ function renderImportPage() {
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right text-emerald-600">' + b.matched + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right ' + (b.unmatched > 0 ? 'text-amber-600' : '') + '">' + b.unmatched + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right ' + (b.duplicates > 0 ? 'text-amber-600' : '') + '">' + b.duplicates + '</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><button onclick="deleteImportBatch(\'' + b.id + '\')" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs">Revert</button></td>';
+      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><button onclick="deleteImportBatch(\'' + b.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs">Revert</button></td>';
       html += '</tr>';
     }
     html += '</tbody></table></div>';
@@ -2776,7 +2666,7 @@ function renderBranches() {
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1 justify-end">';
       html += '<button onclick="switchToBranch(\'' + b.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Open</button>';
       html += '<button onclick="editBranch(\'' + b.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Edit</button>';
-      html += '<button onclick="deleteBranch(\'' + b.id + '\')" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs">Delete</button>';
+      html += '<button onclick="deleteBranch(\'' + b.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs">Delete</button>';
       html += '</div></td></tr>';
     }
     html += '</tbody></table></div>';
@@ -2883,7 +2773,7 @@ function renderUsers() {
     html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full ' + (u.status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-500') + '">' + u.status + '</span></td>';
     html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1 justify-end">';
     html += '<button onclick="editUser(\'' + u.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Edit</button>';
-    html += '<button onclick="deleteUser(\'' + u.id + '\')" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs">Delete</button>';
+    html += '<button onclick="deleteUser(\'' + u.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs">Delete</button>';
     html += '</div></td></tr>';
   }
   html += '</tbody></table></div></div>';

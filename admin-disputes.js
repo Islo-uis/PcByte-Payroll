@@ -65,7 +65,7 @@ function renderCashAdvanceRequests(list) {
     h += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + fmt$(d.amount) + '</td>';
     h += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500 max-w-[280px]">' + esc(d.notes || '—') + '</td>';
     h += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + relTime(d.createdAt) + '</td>';
-    h += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1 justify-end"><button onclick="approveCashAdvance(\'' + d.id + '\')" class="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs">Approve</button><button onclick="rejectCashAdvance(\'' + d.id + '\')" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs">Reject</button></div></td></tr>';
+    h += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1 justify-end"><button onclick="approveCashAdvance(\'' + d.id + '\')" class="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs">Approve</button><button onclick="rejectCashAdvance(\'' + d.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs">Reject</button></div></td></tr>';
   });
   return h + '</tbody></table></div></div>';
 }

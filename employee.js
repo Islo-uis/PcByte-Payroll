@@ -99,20 +99,21 @@ function switchTab(tab) {
   if (history.replaceState) history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('.ptab').forEach(function (b) {
     var on = b.getAttribute('data-tab') === tab;
-    b.classList.toggle('bg-blue-600', on);
-    b.classList.toggle('text-white', on);
-    b.classList.toggle('shadow-md', on);
+    b.classList.toggle('border-blue-600', on);
+    b.classList.toggle('text-slate-900', on);
+    b.classList.toggle('dark:text-slate-100', on);
     b.classList.toggle('font-medium', on);
+    b.classList.toggle('border-transparent', !on);
     b.classList.toggle('text-slate-500', !on);
-    b.classList.toggle('hover:text-slate-800', !on);
-    b.classList.toggle('dark:hover:text-slate-200', !on);
+    b.classList.toggle('hover:text-slate-900', !on);
+    b.classList.toggle('dark:hover:text-slate-100', !on);
   });
   document.querySelectorAll('.btab').forEach(function (b) {
     var on = b.getAttribute('data-tab') === tab;
-    b.classList.toggle('bg-white/20', on);
-    b.classList.toggle('text-white', on);
+    b.classList.toggle('text-blue-600', on);
+    b.classList.toggle('dark:text-blue-400', on);
     b.classList.toggle('font-medium', on);
-    b.classList.toggle('text-white/65', !on);
+    b.classList.toggle('text-slate-500', !on);
   });
   document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.add('hidden'); });
   document.getElementById('tab-' + tab).classList.remove('hidden');
@@ -212,32 +213,43 @@ function timesheetIssues() {
 function renderHome() {
   var ps = latestPayslip();
   var ds = myDisputes();
-  var openDs = ds.filter(disputeIsOpen);
-  var pendingLeaves = state.leaves.filter(function (l) { return l.empId === me.id && l.status === 'pending'; }).length;
-  var caBalance = 0;
-  state.employeeDeductions.forEach(function (d) { if (d.empId === me.id && d.active && !d.pending && d.balance > 0) caBalance += d.balance; });
   var issues = timesheetIssues();
-
   var hour = new Date().getHours();
   var greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  var pendingCash = state.employeeDeductions.filter(function (d) { return d.empId === me.id && d.pending; }).length;
-  var h = '<div class="flex flex-wrap items-end justify-between gap-4 mb-6"><div><div class="text-[13px] text-slate-400">' + new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' }) + '</div>' +
-    '<h1 class="text-[26px] font-semibold leading-tight mt-0.5">' + greet + ', ' + esc(me.name.split(' ')[0]) + '</h1>' +
-    '<div class="text-[13px] text-slate-400 mt-0.5">' + esc(me.position || '') + (me.position ? ' · ' : '') + esc(getBranchName(me.branchId)) + ' · Shift ' + esc(me.shiftIn || '') + '–' + esc(me.shiftOut || '') + '</div></div>' +
-    '<div class="flex gap-2"><button onclick="openLeaveSheet()" class="h-10 px-4 rounded-full bg-white dark:bg-slate-900 shadow-sm text-[13px] font-medium hover:text-violet-600 flex items-center gap-2">' + icon('calendar', 'text-violet-500') + 'Request leave</button>' +
-    '<button onclick="openCashSheet()" class="h-10 px-4 rounded-full bg-white dark:bg-slate-900 shadow-sm text-[13px] font-medium hover:text-violet-600 flex items-center gap-2">' + icon('cash', 'text-pink-500') + 'Cash advance</button></div></div>';
 
-  // Payroll asked a question: one click to reply
+  // Heading + the four things people come here to do
+  var h = '<div class="flex flex-wrap items-end justify-between gap-3 mb-5"><div>' +
+    '<h1 class="text-[20px] font-semibold leading-tight">' + greet + ', ' + esc(me.name.split(' ')[0]) + '</h1>' +
+    '<div class="text-[13px] text-slate-500 mt-0.5">' + new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' }) + ' · Shift ' + esc(me.shiftIn || '') + '–' + esc(me.shiftOut || '') + '</div></div>' +
+    '<div class="flex flex-wrap gap-1.5">' +
+      quickBtn('clock', 'Fix a day', "tsFilter='issues';switchTab('timesheet')") +
+      quickBtn('calendar', 'Request leave', 'openLeaveSheet()') +
+      quickBtn('cash', 'Cash advance', 'openCashSheet()') +
+      quickBtn('chat', 'Ask about pay', 'openNewDispute()') +
+    '</div></div>';
+
+  // To do: anything that needs the employee
+  var todo = [];
   ds.filter(function (d) { return d.status === 'needs_info'; }).forEach(function (d) {
-    h += '<button onclick="openDisputeView(\'' + d.id + '\')" class="w-full text-left mb-5 card-violet-soft rounded-3xl px-5 py-4 shadow-lg flex items-center gap-4">' +
-      '<span class="glass w-11 h-11 rounded-2xl grid place-items-center shrink-0">' + icon('chat') + '</span><span class="flex-1 min-w-0"><span class="block font-semibold">Payroll has a question about ' + esc(d.ticketNo) + '</span><span class="block text-[12px] text-white/75">Reply so they can finish your request.</span></span><span class="text-[13px] font-medium shrink-0">Reply →</span></button>';
+    todo.push({ icon: 'chat', title: 'Payroll asked about ' + d.ticketNo, sub: 'Reply so they can finish your request', cta: 'Reply', go: "openDisputeView('" + d.id + "')" });
   });
+  if (issues.length) {
+    todo.push({ icon: 'clock', title: issues.length + ' day' + (issues.length > 1 ? 's' : '') + ' on your timesheet need a look',
+      sub: issues.slice(0, 4).map(function (r) { return weekdayOf(r.date) + ' ' + fmtDate(r.date).replace(/, \d{4}$/, ''); }).join(', ') + (issues.length > 4 ? ' …' : ''),
+      cta: 'Fix', go: "tsPeriodId='" + issues[0].periodId + "';tsFilter='issues';switchTab('timesheet')" });
+  }
+  if (todo.length) {
+    h += '<div class="' + UI.card + ' mb-4 divide-y divide-slate-100 dark:divide-slate-800">';
+    todo.forEach(function (t) {
+      h += '<div class="flex items-center gap-3 px-4 py-3"><span class="text-amber-600">' + icon(t.icon) + '</span>' +
+        '<div class="flex-1 min-w-0"><div class="text-[13.5px] font-medium">' + esc(t.title) + '</div><div class="text-[12.5px] text-slate-500 truncate">' + esc(t.sub) + '</div></div>' +
+        '<button onclick="' + t.go + '" class="' + UI.btn + ' ' + UI.primary + '">' + t.cta + '</button></div>';
+    });
+    h += '</div>';
+  }
 
-  h += '<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_270px] gap-6">';
-  h += myOverviewCard(ps);
-  h += '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-6 content-start">' + myTimesheetCard(issues) + myHoursCard(ps) + '</div></div>';
-  h += myProgressCards(ps, openDs.length + pendingLeaves + pendingCash);
-  h += '<div class="h-6"></div>';
+  h += '<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start gap-4 mb-4">' + myPayCard(ps) + myPeriodCard(ps) + '</div>';
+  h += myTrendCard(ps);
 
   // Updates feed
   var feed = [];
@@ -258,95 +270,72 @@ function renderHome() {
   });
   feed.sort(function (a, b) { return (b.ts || '').localeCompare(a.ts || ''); });
 
-  h += '<div class="flex items-baseline justify-between mb-3"><h2 class="font-semibold text-[16px]">Recent updates</h2>' + (feed.some(function (f) { return f.unread; }) ? '<button onclick="markSeen();renderTab()" class="text-[13px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100">Mark all as read</button>' : '') + '</div>';
-  h += '<div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden">';
-  if (!feed.length) h += '<div class="px-5 py-10 text-center text-sm text-slate-500">You\'re all caught up. Updates on your requests appear here.</div>';
+  h += '<div class="' + UI.card + ' mt-4">';
+  h += '<div class="' + UI.head + '"><span class="' + UI.title + '">Updates</span>' + (feed.some(function (f) { return f.unread; }) ? '<button onclick="markSeen();renderTab()" class="' + UI.link + '">Mark all read</button>' : '') + '</div>';
+  if (!feed.length) h += '<div class="px-4 py-8 text-center text-[13px] text-slate-400">Nothing new. Replies and decisions on your requests show up here.</div>';
+  h += '<div class="divide-y divide-slate-100 dark:divide-slate-800">';
   feed.slice(0, 8).forEach(function (f) {
-    h += '<button onclick="' + f.action + '" class="w-full text-left flex gap-3 px-5 py-3 border-b border-slate-100 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
+    h += '<button onclick="' + f.action + '" class="w-full text-left flex gap-3 px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
       '<span class="w-1.5 h-1.5 rounded-full mt-2 shrink-0 ' + (f.unread ? 'bg-blue-600' : 'bg-transparent') + '"></span>' +
-      '<div class="flex-1 min-w-0"><div class="' + (f.unread ? 'font-medium' : 'text-slate-700 dark:text-slate-300') + '">' + esc(f.text) + '</div>' + (f.sub ? '<div class="text-[13px] text-slate-500 truncate">' + esc(f.sub) + '</div>' : '') + '</div>' +
+      '<div class="flex-1 min-w-0"><div class="text-[13.5px] ' + (f.unread ? 'font-medium' : 'text-slate-700 dark:text-slate-300') + '">' + esc(f.text) + '</div>' + (f.sub ? '<div class="text-[12.5px] text-slate-500 truncate">' + esc(f.sub) + '</div>' : '') + '</div>' +
       '<div class="text-[12px] text-slate-400 shrink-0 pt-0.5">' + relTime(f.ts) + '</div></button>';
   });
-  h += '</div>';
+  h += '</div></div>';
   document.getElementById('tab-home').innerHTML = h;
 }
-/* ---- Home cards (same family as the admin dashboard) ---- */
-function myOverviewCard(ps) {
-  if (!ps) return '<div class="card-violet rounded-3xl p-6 shadow-lg">No payslips yet.</div>';
-  var series = periodsUpTo(ps.period.id, 8).map(function (per) { var x = getPayslip(me, per.id); return { period: per, p: x.p }; })
-    .filter(function (x, i, arr) { return x.p.payableDays > 0 || i === arr.length - 1; });
-  var W = 640, H = 160, padX = 26, top = 30, bottom = 16;
-  var max = 0, min = 0; series.forEach(function (x) { max = Math.max(max, x.p.netPay); min = Math.min(min, x.p.netPay); });
-  if (max === min) max = min + 1;
-  var pts = series.map(function (x, i) {
-    return [series.length > 1 ? padX + i * (W - padX * 2) / (series.length - 1) : W / 2, top + (1 - (x.p.netPay - min) / (max - min)) * (H - top - bottom)];
-  });
-  var line = smoothPath(pts, top - 6, H - bottom + 6), last = pts[pts.length - 1];
-  var area = line + ' L' + last[0].toFixed(1) + ',' + H + ' L' + pts[0][0].toFixed(1) + ',' + H + ' Z';
+function quickBtn(ic, label, go) {
+  return '<button onclick="' + go + '" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-[13px] font-medium"><span class="text-slate-400">' + icon(ic) + '</span>' + label + '</button>';
+}
+
+/* ---- Home cards ---- */
+function myPayCard(ps) {
+  if (!ps) return '<div class="' + UI.card + ' px-4 py-10 text-center text-[13px] text-slate-500">No payslips yet.</div>';
   var p = ps.p;
-  var h = '<div class="card-violet rounded-3xl p-6 pb-0 shadow-lg relative overflow-hidden min-w-0">';
-  h += '<div class="flex items-center justify-between gap-3"><div><div class="text-[16px] font-semibold">' + (ps.final ? 'Latest payslip' : 'Pay so far') + '</div><div class="text-[12px] text-white/70">' + esc(ps.period.label) + '</div></div>';
-  h += '<button onclick="selectedPayslipId=\'' + ps.period.id + '\';switchTab(\'payslips\')" class="glass rounded-full pl-4 pr-3 py-1.5 text-[12px] font-medium flex items-center gap-1.5 hover:bg-white/25">View payslip ' + icon('arrow', 'w-3.5 h-3.5') + '</button></div>';
-  h += '<div class="relative mt-1 -mx-2"><svg viewBox="0 0 ' + W + ' ' + H + '" class="w-full h-auto block" aria-label="Net pay over your last ' + series.length + ' pay periods">';
-  h += '<defs><linearGradient id="myFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>';
-  h += '<filter id="myGlow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
-  h += '<rect x="' + (last[0] - 20).toFixed(1) + '" y="4" width="40" height="' + (H - 4) + '" rx="16" fill="#fff" fill-opacity=".13"/>';
-  h += '<path d="' + area + '" fill="url(#myFill)"/><path d="' + line + '" fill="none" stroke="#ffb3cd" stroke-width="3" stroke-linecap="round" filter="url(#myGlow)"/>';
-  h += '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="8" fill="#f07ea4" stroke="#fff" stroke-width="3"/></svg>';
-  h += '<div class="absolute -translate-y-1/2 px-3 py-1.5 rounded-xl bg-[#3b2f8f]/85 backdrop-blur text-[12px] leading-tight whitespace-nowrap shadow-lg" style="right:calc(' + (100 - last[0] / W * 100) + '% + 18px);top:' + Math.max(18, last[1] / H * 100) + '%"><div class="font-semibold">' + fmtCompact$(p.netPay) + '</div><div class="text-white/70">Net pay</div></div></div>';
-  h += '<div class="relative h-7 -mx-2 mt-1 text-[11px] text-white/60">';
-  series.forEach(function (x, i) {
-    var sel = i === series.length - 1;
-    h += '<span class="absolute -translate-x-1/2 whitespace-nowrap ' + (sel ? 'px-2.5 py-0.5 -mt-0.5 rounded-full bg-white text-violet-700 font-semibold' : '') + '" style="left:' + (pts[i][0] / W * 100) + '%">' + (sel ? periodShort(x.period) : periodTick(x.period)) + '</span>';
-  });
-  h += '</div><div class="grid grid-cols-3 items-end mt-3 -mx-6 text-center">';
-  h += '<div class="py-5"><div class="text-[11px] text-white/70">Gross</div><div class="text-[15px] sm:text-[19px] font-semibold leading-tight mt-1">' + fmtCompact$(p.gross) + '</div><div class="text-[11px] text-white/60">' + p.payableDays + ' paid day' + (p.payableDays !== 1 ? 's' : '') + '</div></div>';
-  h += '<div class="glass rounded-t-3xl py-6"><div class="text-[11px] text-white/75">Net pay</div><div class="text-[19px] sm:text-[26px] font-semibold leading-tight mt-1">' + fmt$(p.netPay) + '</div><div class="text-[11px] text-white/60">' + (ps.final ? 'Paid' : 'Updates daily') + '</div></div>';
-  h += '<div class="py-5"><div class="text-[11px] text-white/70">Deductions</div><div class="text-[15px] sm:text-[19px] font-semibold leading-tight mt-1">' + fmtCompact$(p.totalDed) + '</div><div class="text-[11px] text-white/60">' + (p.otHrs ? p.otHrs + ' h overtime' : 'SSS, PhilHealth…') + '</div></div>';
-  return h + '</div></div>';
-}
-function myTimesheetCard(issues) {
-  var go = issues.length ? "tsPeriodId='" + issues[0].periodId + "';tsFilter='issues';switchTab('timesheet')" : "tsFilter='all';switchTab('timesheet')";
-  return '<button onclick="' + go + '" class="card-violet-soft rounded-3xl p-5 shadow-lg flex items-center gap-4 text-left w-full hover:brightness-105 transition">' +
-    '<span class="glass w-14 h-14 rounded-2xl grid place-items-center shrink-0">' + icon(issues.length ? 'clock' : 'check', 'w-6 h-6') + '</span>' +
-    '<span class="min-w-0"><span class="block text-[16px] font-semibold leading-tight">' + (issues.length ? issues.length + ' day' + (issues.length > 1 ? 's' : '') + ' to check' : 'Timesheet looks good') + '</span>' +
-    '<span class="block text-[12px] text-white/75 truncate mt-0.5">' + (issues.length ? issues.slice(0, 2).map(function (r) { return weekdayOf(r.date) + ' ' + fmtDate(r.date).replace(/, \d{4}$/, ''); }).join(', ') + (issues.length > 2 ? ' …' : '') + ' · tap to fix' : 'Nothing missing this period') + '</span></span></button>';
-}
-function myHoursCard(ps) {
-  var period = ps ? ps.period : getPeriodById(curPeriodId());
-  var days = periodDates(period), mins = 0;
-  var perDay = days.map(function (ds) {
-    var m = 0;
-    state.attendance.forEach(function (a) { if (a.empId === me.id && a.date === ds && a.dayStatus === 'present') m += workedMins(a); });
-    mins += m; return m / 60;
-  });
-  var W = 240, H = 70, max = Math.max.apply(null, perDay.concat([1]));
-  var pts = perDay.map(function (v, i) { return [i * W / Math.max(1, perDay.length - 1), 12 + (1 - v / max) * (H - 18)]; });
-  var line = smoothPath(pts, 6, H), area = line + ' L' + W + ',' + H + ' L0,' + H + ' Z';
-  return '<div class="card-pink rounded-3xl p-5 shadow-lg relative overflow-hidden flex flex-col min-h-[200px]">' +
-    '<div class="flex items-center gap-3"><span class="glass w-12 h-12 rounded-2xl grid place-items-center">' + icon('clock', 'w-6 h-6') + '</span><span class="text-[15px] font-semibold">My hours</span></div>' +
-    '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" class="absolute left-0 right-0 bottom-0 w-full h-[42%] pointer-events-none"><path d="' + area + '" fill="#fff" fill-opacity=".12"/><path d="' + line + '" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1.5"/></svg>' +
-    '<div class="relative z-10 mt-auto pt-6"><div class="text-[11px] text-white/80">Total time</div><div class="text-[30px] font-semibold leading-none mt-1">' + Math.round(mins / 60) + ' hr</div><div class="text-[12px] text-white/80 mt-1">' + esc(period.label) + '</div></div>' +
-    '<button onclick="tsPeriodId=\'' + period.id + '\';tsFilter=\'all\';switchTab(\'timesheet\')" class="absolute z-10 right-5 bottom-5 w-9 h-9 rounded-full border-2 border-white/80 grid place-items-center hover:bg-white/15" aria-label="Open my timesheet">' + icon('arrow', 'w-4 h-4') + '</button></div>';
-}
-function myProgressCards(ps, openReqs) {
-  var period = ps ? ps.period : getPeriodById(curPeriodId());
-  var t = today(), until = t < period.end ? t : period.end, scheduled = 0, present = 0;
-  periodDates(period).forEach(function (ds) { if (ds <= until && !isRestDay(me, ds)) scheduled++; });
-  state.attendance.forEach(function (a) { if (a.empId === me.id && a.date >= period.start && a.date <= until && a.dayStatus === 'present') present++; });
-  var left = daysLeftIn(period);
-  var reqAll = myDisputes().length + state.leaves.filter(function (l) { return l.empId === me.id && l.status !== 'cancelled'; }).length + state.employeeDeductions.filter(function (d) { return d.empId === me.id && d.source === 'portal'; }).length;
-  var ca = state.employeeDeductions.filter(function (d) { return d.empId === me.id && !d.pending && d.status !== 'rejected' && (d.originalAmount || d.balance); });
-  var orig = 0, bal = 0; ca.forEach(function (d) { orig += d.originalAmount || d.balance || 0; bal += d.active ? (d.balance || 0) : 0; });
-  var green = 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300';
-  var h = '<div class="grid grid-cols-1 md:grid-cols-3 gap-x-6">';
-  h += progressCard({ icon: 'people', title: 'Attendance', sub: 'Days present so far', pct: scheduled ? present / scheduled * 100 : 0, foot: present + ' / ' + scheduled + ' days',
-    pill: left ? left + ' day' + (left > 1 ? 's' : '') + ' left' : 'Period closed', action: "tsFilter='all';switchTab('timesheet')" });
-  h += progressCard({ icon: 'chat', title: 'Requests', sub: 'Fixes, leave, cash & pay', pct: reqAll ? (reqAll - openReqs) / reqAll * 100 : 100, foot: reqAll ? (reqAll - openReqs) + ' / ' + reqAll + ' handled' : 'None filed',
-    pill: openReqs ? openReqs + ' open' : 'All clear', pillTone: openReqs ? null : green, bar: openReqs ? 'bg-pink-500' : 'bg-emerald-500', action: "switchTab('requests')" });
-  h += progressCard({ icon: 'cash', title: 'Cash advance', sub: orig ? 'Repaid so far' : 'Repaid from payroll', pct: orig ? (orig - bal) / orig * 100 : 0, bar: 'bg-violet-500',
-    foot: orig ? fmtCompact$(orig - bal) + ' / ' + fmtCompact$(orig) : 'No balance', pill: bal ? fmtCompact$(bal) + ' left' : 'Paid up', pillTone: bal ? null : green, action: 'openCashSheet()' });
+  var h = '<div class="' + UI.card + ' min-w-0">';
+  h += '<div class="' + UI.head + '"><span class="' + UI.title + '">' + (ps.final ? 'Latest payslip' : 'Pay so far') + '</span><span class="text-[12px] text-slate-500">' + esc(ps.period.label) + (ps.final ? '' : ' · updates daily') + '</span></div>';
+  h += '<div class="px-4 pt-4 pb-4 flex flex-wrap items-end justify-between gap-3"><div><div class="text-[12px] text-slate-500">Net pay</div><div class="text-[30px] font-semibold tracking-tight leading-tight">' + fmt$(p.netPay) + '</div></div>' +
+    '<div class="flex gap-1.5"><button onclick="selectedPayslipId=\'' + ps.period.id + '\';switchTab(\'payslips\')" class="' + UI.btn + ' ' + UI.primary + ' !h-8 !px-3">' + icon('receipt') + 'View payslip</button>' +
+    '<button onclick="tsPeriodId=\'' + ps.period.id + '\';tsFilter=\'all\';switchTab(\'timesheet\')" class="' + UI.btn + ' ' + UI.ghost + ' !h-8 !px-3">Check hours</button></div></div>';
+  var cell = function (label, value, tone) { return '<div class="min-w-0"><div class="text-[12px] text-slate-500">' + label + '</div><div class="text-[15px] font-semibold mt-0.5 truncate ' + (tone || '') + '">' + value + '</div></div>'; };
+  h += '<div class="metric-strip border-t border-slate-200 dark:border-slate-800" style="--cols:4">' +
+    cell('Gross', fmt$(p.gross)) + cell('Deductions', '−' + fmt$(p.totalDed), 'text-slate-600 dark:text-slate-300') +
+    cell('Paid days', p.payableDays) + cell('Overtime', p.otHrs ? p.otHrs + ' h' : '—') + '</div>';
   return h + '</div>';
+}
+function myPeriodCard(ps) {
+  var period = ps ? ps.period : getPeriodById(curPeriodId());
+  var t = today(), until = t < period.end ? t : period.end, scheduled = 0, present = 0, late = 0, mins = 0;
+  periodDates(period).forEach(function (ds) { if (ds <= until && !isRestDay(me, ds)) scheduled++; });
+  state.attendance.forEach(function (a) {
+    if (a.empId !== me.id || a.date < period.start || a.date > until) return;
+    if (a.dayStatus === 'present') { present++; mins += workedMins(a); late += (a.late || 0); }
+  });
+  var left = daysLeftIn(period);
+  var bal = 0; state.employeeDeductions.forEach(function (d) { if (d.empId === me.id && d.active && !d.pending && d.balance > 0) bal += d.balance; });
+  var open = myDisputes().filter(disputeIsOpen).length + state.leaves.filter(function (l) { return l.empId === me.id && l.status === 'pending'; }).length +
+    state.employeeDeductions.filter(function (d) { return d.empId === me.id && d.pending; }).length;
+  var row = function (label, value, go) {
+    return '<button onclick="' + go + '" class="w-full flex items-center justify-between px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50"><span class="text-[13px] text-slate-500">' + label + '</span><span class="text-[13.5px] font-medium">' + value + '</span></button>';
+  };
+  var h = '<div class="' + UI.card + ' min-w-0">';
+  h += '<div class="' + UI.head + '"><span class="' + UI.title + '">This period</span><span class="text-[12px] text-slate-500">' + (left ? left + ' day' + (left > 1 ? 's' : '') + ' left' : 'Ended') + '</span></div>';
+  h += '<div class="px-4 pt-3 pb-2"><div class="flex justify-between text-[12px] text-slate-500"><span>Days worked</span><span class="text-slate-900 dark:text-slate-100 font-medium">' + present + ' / ' + scheduled + '</span></div>' +
+    '<div class="h-1 rounded-full bg-slate-100 dark:bg-slate-800 mt-2 overflow-hidden"><div class="h-full bg-blue-600" style="width:' + (scheduled ? Math.round(present / scheduled * 100) : 0) + '%"></div></div></div>';
+  h += '<div class="divide-y divide-slate-100 dark:divide-slate-800">' +
+    row('Hours', fmtHrs(mins), "tsFilter='all';switchTab('timesheet')") +
+    row('Late', late ? '<span class="text-amber-600">' + late + ' min</span>' : '—', "tsFilter='all';switchTab('timesheet')") +
+    row('Open requests', open || '—', "switchTab('requests')") +
+    row('Cash advance balance', bal ? fmt$(bal) : '—', "switchTab('requests')") + '</div>';
+  return h + '</div>';
+}
+function myTrendCard(ps) {
+  if (!ps) return '';
+  var series = periodsUpTo(ps.period.id, 8).map(function (per) { return { period: per, p: getPayslip(me, per.id).p }; })
+    .filter(function (x, i, arr) { return x.p.payableDays > 0 || i === arr.length - 1; });
+  if (series.length < 2) return '';
+  var items = series.map(function (x, i) { return { label: periodTick(x.period), value: x.p.netPay, display: fmtCompact$(x.p.netPay), current: i === series.length - 1 }; });
+  return '<div class="' + UI.card + '"><div class="' + UI.head + '"><span class="' + UI.title + '">Net pay by period</span><button onclick="switchTab(\'payslips\')" class="' + UI.link + '">All payslips</button></div>' +
+    '<div class="px-4 pt-4 pb-3">' + barChart(items, 120) + '</div></div>';
 }
 
 function homeStat(label, value, action) {
@@ -435,7 +424,7 @@ function renderTimesheet() {
     h += '<div class="flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2.5 ' + (muted ? 'text-slate-400' : '') + '">';
     h += can ? '<input type="checkbox" class="rounded w-4 h-4 shrink-0" ' + (tsSel[r.date] ? 'checked' : '') + ' onchange="tsToggle(\'' + r.date + '\',this.checked)" aria-label="Select ' + fmtDate(r.date) + '">' : '<span class="w-4 shrink-0"></span>';
     h += '<div class="w-12 md:w-24 shrink-0"><div class="text-xs font-semibold">' + weekdayOf(r.date) + '</div><div class="text-[11px] text-slate-500">' + fmtDate(r.date).replace(/, \d{4}$/, '') + '</div></div>';
-    h += '<div class="w-[6.5rem] md:w-36 shrink-0 flex flex-col items-start gap-1 min-w-0">' + tsKindBadge(r.kind);
+    h += '<div class="w-[6.5rem] md:w-36 shrink-0 flex flex-col items-start gap-1 min-w-0 pr-2">' + tsKindBadge(r.kind);
     if (r.correction) h += '<button onclick="openDisputeView(\'' + r.correction.id + '\')" class="text-[12px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-2 decoration-blue-300 dark:decoration-blue-700">' + (DISPUTE_STATUS[r.correction.status] || {}).label + ' · ' + esc(r.correction.ticketNo) + '</button>';
     else if (r.pendingLeave) h += '<span class="text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">Leave request pending</span>';
     else if (r.leave && r.kind === 'leave') h += '<span class="text-[10px] text-slate-500">' + esc(leaveTypeLabel(r.leave.leaveType)) + '</span>';
@@ -445,7 +434,7 @@ function renderTimesheet() {
     h += '<div class="hidden md:block w-24 text-right text-xs tabular-nums">' + (rec && (rec.late || rec.ut) ? '<span class="text-amber-600">' + (rec.late || 0) + 'm / ' + (rec.ut || 0) + 'm</span>' : '') + '</div>';
     h += '<div class="hidden md:block w-12 text-right text-xs tabular-nums">' + (rec && rec.ot ? '<span class="text-emerald-600">' + rec.ot + 'h</span>' : '') + '</div>';
     h += '<div class="shrink-0 md:flex-1 text-right">';
-    if (can) h += '<button onclick="tsOpenFix(\'' + r.date + '\')" class="px-3 py-1.5 rounded-lg text-xs font-semibold ' + (open ? 'bg-slate-200 dark:bg-slate-700' : (r.issue ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-700')) + '">' + (open ? 'Close' : 'Fix') + '</button>';
+    if (can) h += '<button onclick="tsOpenFix(\'' + r.date + '\')" class="px-3 py-1.5 rounded-lg text-xs font-semibold ' + (open ? 'bg-slate-200 dark:bg-slate-700' : (r.issue ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-700')) + '">' + (open ? 'Close' : 'Fix') + '</button>';
     h += '</div></div>';
     if (open) h += tsEditor(period, [r.date]);
     h += '</div>';

@@ -29,13 +29,13 @@
   function baseConfig() {
     var dark = themeIsDark();
     return {
-      background: dark ? '#202036' : '#ffffff',
-      color: dark ? '#f0f0f8' : '#202036',
-      confirmButtonColor: '#6c57d0',
-      cancelButtonColor: dark ? '#2d2d45' : '#f0f0f8',
-      cancelButtonTextColor: dark ? '#cfcfe0' : '#45455e',
+      background: dark ? '#1a1a1e' : '#ffffff',
+      color: dark ? '#f0f0f8' : '#1a1a1e',
+      confirmButtonColor: '#4c52cc',
+      cancelButtonColor: 'transparent',
+      cancelButtonTextColor: dark ? '#d1d1d7' : '#3f3f46',
       customClass: {
-        popup: 'rounded-xl shadow-xl border border-slate-200 dark:border-slate-800',
+        popup: 'rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl',
         title: 'text-lg font-semibold',
         htmlContainer: 'text-sm',
         confirmButton: 'px-5 py-2 rounded-lg text-sm font-medium shadow-sm',
@@ -71,8 +71,8 @@
       showConfirmButton: false,
       timer: 2800,
       timerProgressBar: true,
-      background: dark ? '#202036' : '#ffffff',
-      color: dark ? '#f0f0f8' : '#202036',
+      background: dark ? '#1a1a1e' : '#ffffff',
+      color: dark ? '#f0f0f8' : '#1a1a1e',
       customClass: { popup: 'pt-toast pt-toast-' + icon },
       didOpen: function (el) {
         el.addEventListener('mouseenter', Swal.stopTimer);
@@ -94,7 +94,7 @@
       cancelButtonText: opts.cancelText || 'Cancel',
       reverseButtons: true,
       focusCancel: opts.focusCancel !== false,
-      confirmButtonColor: opts.danger ? '#d33030' : '#6c57d0'
+      confirmButtonColor: opts.danger ? '#c63636' : '#4c52cc'
     })).then(function (r) {
       return !!r.isConfirmed;
     });
@@ -127,7 +127,7 @@
       title: title,
       text: text || '',
       confirmButtonText: 'OK',
-      confirmButtonColor: '#d33030'
+      confirmButtonColor: '#c63636'
     }));
   };
 
@@ -138,7 +138,7 @@
       title: title,
       text: text || '',
       confirmButtonText: 'OK',
-      confirmButtonColor: '#26ad69'
+      confirmButtonColor: '#2a9d5f'
     }));
   };
 
