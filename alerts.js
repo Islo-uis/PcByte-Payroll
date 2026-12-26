@@ -29,13 +29,13 @@
   function baseConfig() {
     var dark = themeIsDark();
     return {
-      background: dark ? '#0f172a' : '#ffffff',
-      color: dark ? '#f1f5f9' : '#0f172a',
-      confirmButtonColor: '#2563eb',
-      cancelButtonColor: dark ? '#334155' : '#e2e8f0',
-      cancelButtonTextColor: dark ? '#cbd5e1' : '#334155',
+      background: dark ? '#202036' : '#ffffff',
+      color: dark ? '#f0f0f8' : '#202036',
+      confirmButtonColor: '#6c57d0',
+      cancelButtonColor: dark ? '#2d2d45' : '#f0f0f8',
+      cancelButtonTextColor: dark ? '#cfcfe0' : '#45455e',
       customClass: {
-        popup: 'rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800',
+        popup: 'rounded-xl shadow-xl border border-slate-200 dark:border-slate-800',
         title: 'text-lg font-semibold',
         htmlContainer: 'text-sm',
         confirmButton: 'px-5 py-2 rounded-lg text-sm font-medium shadow-sm',
@@ -54,7 +54,7 @@
   }
 
    // ---------------- toast() ----------------
-  // Non-blocking centered notification with auto-dismiss.
+  // Non-blocking corner notification with auto-dismiss.
   window.toast = function (msg, type) {
     type = type || 'success';
     var icon = 'success';
@@ -62,22 +62,23 @@
     else if (type === 'amber' || type === 'warning') icon = 'warning';
     else if (type === 'info') icon = 'info';
 
-    Swal.fire(merge(baseConfig(), {
-      icon: icon,
+    // A real toast: corner, non-blocking, doesn't steal focus or need a click.
+    var dark = themeIsDark();
+    Swal.fire({
+      toast: true,
+      position: 'top-end',
       title: msg,
       showConfirmButton: false,
-      timer: 2500,
+      timer: 2800,
       timerProgressBar: true,
-      allowOutsideClick: true,
-      allowEscapeKey: true,
+      background: dark ? '#202036' : '#ffffff',
+      color: dark ? '#f0f0f8' : '#202036',
+      customClass: { popup: 'pt-toast pt-toast-' + icon },
       didOpen: function (el) {
         el.addEventListener('mouseenter', Swal.stopTimer);
         el.addEventListener('mouseleave', Swal.resumeTimer);
-      },
-      customClass: {
-        popup: 'rounded-xl shadow-xl border border-slate-200 dark:border-slate-800'
       }
-    }));
+    });
   };
 
   // ---------------- confirmDialog() ----------------
@@ -93,7 +94,7 @@
       cancelButtonText: opts.cancelText || 'Cancel',
       reverseButtons: true,
       focusCancel: opts.focusCancel !== false,
-      confirmButtonColor: opts.danger ? '#dc2626' : '#2563eb'
+      confirmButtonColor: opts.danger ? '#d33030' : '#6c57d0'
     })).then(function (r) {
       return !!r.isConfirmed;
     });
@@ -126,7 +127,7 @@
       title: title,
       text: text || '',
       confirmButtonText: 'OK',
-      confirmButtonColor: '#dc2626'
+      confirmButtonColor: '#d33030'
     }));
   };
 
@@ -137,7 +138,7 @@
       title: title,
       text: text || '',
       confirmButtonText: 'OK',
-      confirmButtonColor: '#059669'
+      confirmButtonColor: '#26ad69'
     }));
   };
 
