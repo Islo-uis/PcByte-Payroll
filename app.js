@@ -32,6 +32,8 @@ var PAGE_TITLES = {
   employeeProfile: ['Employee Profile', ''],
   attendance: ['Attendance', 'Time records & corrections'],
   leaves: ['Leaves', 'Paid & unpaid leave management'],
+  disputes: ['Pay Disputes', 'Employee payroll concerns & corrections'],
+  settings: ['Settings', 'Company & payroll policies'],
   payroll: ['Payroll', 'Compensation, deductions & payslips'],
   import: ['Import', 'Biometric attendance data'],
   reports: ['Reports', 'Exports & summaries'],
@@ -41,7 +43,7 @@ var PAGE_TITLES = {
 };
 
 function goto(page, param) {
-  if ((page === 'branches' || page === 'users') && !isAdmin()) {
+  if ((page === 'branches' || page === 'users' || page === 'settings') && !isAdmin()) {
     toast('Access denied.', 'red');
     return;
   }
@@ -69,12 +71,16 @@ function renderCurrentPage() {
   else if (currentPage === 'employeeProfile') renderEmployeeProfile();
   else if (currentPage === 'attendance') renderAttendance();
   else if (currentPage === 'leaves') renderLeaves();
+  else if (currentPage === 'disputes') renderDisputes();
+  else if (currentPage === 'settings') renderSettings();
   else if (currentPage === 'payroll') renderPayroll();
   else if (currentPage === 'import') renderImportPage();
   else if (currentPage === 'reports') renderReports();
   else if (currentPage === 'activity') renderActivity();
   else if (currentPage === 'branches') renderBranches();
   else if (currentPage === 'users') renderUsers();
+  refreshNavBadges();
+  refreshOpenDisputeModal();
 }
 
 /* =================================================================
@@ -102,8 +108,7 @@ function setupOverlayClose() {
     (function (ov) {
       ov.addEventListener('click', function (e) {
         if (e.target === ov) {
-          ov.classList.add('hidden-fade');
-          setTimeout(function () { ov.classList.add('hidden'); }, 150);
+          closeModal(ov.id);
         }
       });
     })(overlays[j]);
@@ -202,6 +207,7 @@ function populateBranchSwitcher() {
 function onBranchSwitch() {
   var v = document.getElementById('branchSwitcher').value;
   setBranchContext(v);
+  refreshNavBadges();
   renderCurrentPage();
 }
 
@@ -218,7 +224,16 @@ function bootApp() {
   populatePeriodSelect();
   refreshTopbar();
   document.getElementById('logBadge').textContent = scopedLogs().length;
+  refreshNavBadges();
   setupOverlayClose();
+  // Keep badges fresh when the Employee Portal (another tab) files a dispute or request
+  window.addEventListener('storage', function (e) {
+    if (e.key !== STORE_KEY) return;
+    loadState();
+    refreshNavBadges();
+    if (currentPage === 'disputes' || currentPage === 'dashboard') renderCurrentPage();
+    if (typeof refreshOpenDisputeModal === 'function') refreshOpenDisputeModal();
+  });
   goto('dashboard');
 }
 
@@ -295,6 +310,7 @@ function openAddEmployee() {
   document.getElementById('empShiftIn').value = '08:00';
   document.getElementById('empShiftOut').value = '17:00';
   document.getElementById('empOtRate').value = '1.25';
+  document.getElementById('empPin').value = '';
   document.getElementById('empModalTitle').textContent = 'Add Employee';
 
   var bg = document.getElementById('empBranchGroup');
@@ -333,6 +349,7 @@ function editEmployee(id) {
   document.getElementById('empSSS').value = e.sss || '';
   document.getElementById('empPhilHealth').value = e.philHealth || '';
   document.getElementById('empPagIbig').value = e.pagIbig || '';
+  document.getElementById('empPin').value = e.pin || '';
   document.getElementById('empModalTitle').textContent = 'Edit Employee';
 
   var bg = document.getElementById('empBranchGroup');
@@ -371,9 +388,21 @@ function saveEmployee() {
 
   var empId = document.getElementById('empEmpId').value.trim();
   if (!empId) {
-    var count = scopedEmployees().length + 1;
-    empId = 'EMP-' + String(count).padStart(4, '0');
+    var maxN = 0;
+    for (var n = 0; n < state.employees.length; n++) {
+      var mm = /(\d+)$/.exec(state.employees[n].empId || '');
+      if (mm && parseInt(mm[1], 10) > maxN) maxN = parseInt(mm[1], 10);
+    }
+    empId = 'EMP-' + String(maxN + 1).padStart(4, '0');
   }
+  // Employee ID is the portal username, so it must be unique across all branches
+  for (var u2 = 0; u2 < state.employees.length; u2++) {
+    if (state.employees[u2].id !== id && (state.employees[u2].empId || '').toLowerCase() === empId.toLowerCase()) {
+      toast('Employee ID ' + empId + ' is already used by ' + state.employees[u2].name + '.', 'red'); return;
+    }
+  }
+  var pin = document.getElementById('empPin').value.trim();
+  if (pin && !/^\d{4,6}$/.test(pin)) { toast('Portal PIN must be 4–6 digits.', 'red'); return; }
   var bioId = document.getElementById('empBiometricId').value.trim();
   if (bioId) {
     var existing = scopedEmployees();
@@ -398,6 +427,7 @@ function saveEmployee() {
     sss: parseFloat(document.getElementById('empSSS').value) || 0,
     philHealth: parseFloat(document.getElementById('empPhilHealth').value) || 0,
     pagIbig: parseFloat(document.getElementById('empPagIbig').value) || 0,
+    pin: pin || (prev && prev.pin) || '1234',
     createdAt: prev ? prev.createdAt : new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
@@ -670,7 +700,7 @@ function empProfileTab(tab, btn) {
         var lv = empLeaves[l];
         var sColor = { approved: 'emerald', pending: 'amber', rejected: 'red', cancelled: 'slate' }[lv.status] || 'slate';
         h += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">';
-        h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full ' + (lv.leaveType === 'paid' ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300' : 'bg-slate-100 text-slate-600') + '">' + (lv.leaveType === 'paid' ? 'Paid' : 'Unpaid') + '</span></td>';
+        h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800">' + leaveTypeBadge(lv.leaveType) + '</td>';
         h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(lv.startDate) + '</td>';
         h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(lv.endDate) + '</td>';
         h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800 text-right">' + lv.days + '</td>';
@@ -983,7 +1013,7 @@ function renderAttendance() {
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-[10px] font-semibold shrink-0">' + initials(e.name) + '</div><div><div class="text-xs font-medium">' + esc(e.name) + '</div><div class="text-[10px] text-slate-500">' + esc(e.empId || '') + '</div></div></div></td>';
       if (showBranchCol) html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + esc(getBranchName(a.branchId)) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + esc(e.department || '—') + '</td>';
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (leaveRecord ? ' <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 ml-1">' + (leaveRecord.leaveType === 'paid' ? 'PAID LEAVE' : 'UNPAID LEAVE') + '</span>' : '') + '</td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (leaveRecord ? ' <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 ml-1">' + esc(leaveTypeLabel(leaveRecord.leaveType).toUpperCase()) + '</span>' : '') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + bioBadge(a.bioStatus) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeIn || '—') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeOut || '—') + '</td>';
@@ -1028,7 +1058,7 @@ function renderLeaves() {
 
   var totalApproved = list.filter(function (l) { return l.status === 'approved'; }).length;
   var totalPending = list.filter(function (l) { return l.status === 'pending'; }).length;
-  var totalPaid = list.filter(function (l) { return l.status === 'approved' && l.leaveType === 'paid'; }).length;
+  var totalPaid = list.filter(function (l) { return l.status === 'approved' && isPaidLeaveType(l.leaveType); }).length;
 
   var html = '';
   html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">';
@@ -1068,11 +1098,11 @@ function renderLeaves() {
       var statusColor = { approved: 'emerald', pending: 'amber', rejected: 'red', cancelled: 'slate' }[l.status] || 'slate';
       html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-[10px] font-semibold shrink-0">' + initials(e.name) + '</div><div><div class="text-xs font-medium">' + esc(e.name) + '</div><div class="text-[10px] text-slate-500">' + esc(e.empId || '') + '</div></div></div></td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full ' + (l.leaveType === 'paid' ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300' : 'bg-slate-100 text-slate-600') + '">' + (l.leaveType === 'paid' ? 'Paid' : 'Unpaid') + '</span></td>';
+      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">' + leaveTypeBadge(l.leaveType) + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(l.startDate) + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(l.endDate) + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + (l.days || '—') + '</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500 max-w-[200px] truncate">' + esc(l.reason || '—') + '</td>';
+      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500 max-w-[200px] truncate" title="' + esc(l.reason || '') + '">' + (l.createdBy === l.empId ? '<span class="text-[9px] font-semibold uppercase text-blue-600 mr-1">Portal</span>' : '') + esc(l.reason || '—') + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-' + statusColor + '-100 dark:bg-' + statusColor + '-950/40 text-' + statusColor + '-700 dark:text-' + statusColor + '-300">' + l.status + '</span></td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1 flex-wrap">';
       if (l.status === 'pending') {
@@ -1104,6 +1134,9 @@ function openLeaveModal(editId, presetEmpId) {
   for (var i = 0; i < emps.length; i++) opts += '<option value="' + emps[i].id + '">' + esc(emps[i].name) + ' — ' + esc(emps[i].empId || '') + '</option>';
   sel.innerHTML = opts;
   if (presetEmpId) sel.value = presetEmpId;
+  var tSel = document.getElementById('lvType'), tOpts = '';
+  for (var t = 0; t < LEAVE_TYPES.length; t++) tOpts += '<option value="' + LEAVE_TYPES[t].id + '">' + LEAVE_TYPES[t].label + (LEAVE_TYPES[t].paid ? ' (paid)' : ' (unpaid)') + '</option>';
+  tSel.innerHTML = tOpts;
   document.getElementById('lvEditId').value = editId || '';
   document.getElementById('lvType').value = 'paid';
   document.getElementById('lvStatus').value = 'pending';
@@ -1182,7 +1215,7 @@ async function approveLeave(id) {
   var emp = getEmployee(l.empId);
   var ok = await confirmDialog(
     'Approve leave?',
-    'Approve ' + (l.leaveType === 'paid' ? 'paid' : 'unpaid') + ' leave for ' + (emp ? emp.name : '?') + ' (' + l.days + ' day' + (l.days !== 1 ? 's' : '') + ')?',
+    'Approve ' + leaveTypeLabel(l.leaveType).toLowerCase() + ' for ' + (emp ? emp.name : '?') + ' (' + l.days + ' day' + (l.days !== 1 ? 's' : '') + ')?',
     { icon: 'question', confirmText: 'Approve' }
   );
   if (!ok) return;
@@ -1255,99 +1288,7 @@ async function deleteLeave(id) {
   renderLeaves();
 }
 
-/* =================================================================
-   PAY COMPUTATION (with Paid Leave integration)
-   ================================================================= */
-function computePay(emp, period, entries) {
-  var hrs = shiftHrs(emp.shiftIn, emp.shiftOut) || 8;
-  var hourly = emp.dailyRate / hrs;
-  var perMin = hourly / 60;
-
-  var daysPresent = 0, daysAbsent = 0, daysLeave = 0, daysPaidLeave = 0, lateMins = 0, utMins = 0, otHrs = 0, holidayPay = 0;
-  for (var i = 0; i < entries.length; i++) {
-    var a = entries[i];
-    if (a.dayStatus === 'absent') { daysAbsent++; continue; }
-    if (a.dayStatus === 'leave') { daysLeave++; continue; }
-    if (a.dayStatus === 'holiday') { holidayPay += emp.dailyRate * (a.holiday === 'regular' ? 1.0 : 0.3); continue; }
-    daysPresent++;
-    lateMins += a.late || 0;
-    utMins += a.ut || 0;
-    otHrs += a.ot || 0;
-    if (a.holiday === 'regular') holidayPay += emp.dailyRate;
-    else if (a.holiday === 'special') holidayPay += emp.dailyRate * 0.3;
-  }
-
-  var attendanceDates = {};
-  for (var k = 0; k < entries.length; k++) attendanceDates[entries[k].date] = true;
-
-  if (period) {
-    var paidDates = getPaidLeaveDates(emp.id);
-    var d = new Date(period.start + 'T00:00:00');
-    var endD = new Date(period.end + 'T00:00:00');
-    while (d <= endD) {
-      var ds = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-      if (paidDates[ds] && !attendanceDates[ds]) daysPaidLeave++;
-      d.setDate(d.getDate() + 1);
-    }
-  }
-
-  var payableDays = daysPresent + daysPaidLeave;
-  var basePay = payableDays * emp.dailyRate;
-  var otPay = otHrs * hourly * (emp.otRate || 1.25);
-  var gross = basePay + otPay + holidayPay;
-
-  var branchTypes = scopedDeductionTypes();
-  var lateType = null, utType = null, absentType = null;
-  for (var t = 0; t < branchTypes.length; t++) {
-    var dt = branchTypes[t];
-    if (!dt.active) continue;
-    if (dt.method === 'attendance_late' && !lateType) lateType = dt;
-    if (dt.method === 'attendance_ut' && !utType) utType = dt;
-    if (dt.method === 'attendance_absent' && !absentType) absentType = dt;
-  }
-  var lateRatePerMin = (lateType && lateType.rate > 0) ? lateType.rate : perMin;
-  var utRatePerMin = (utType && utType.rate > 0) ? utType.rate : perMin;
-  var absentRatePerDay = (absentType && absentType.rate > 0) ? absentType.rate : emp.dailyRate;
-
-  var lateDed = lateMins * lateRatePerMin;
-  var utDed = utMins * utRatePerMin;
-  var absentDed = state.settings.absentRule === 'none' ? 0 : (daysAbsent * absentRatePerDay);
-
-  var sssDed = (emp.sss || 0) / 2;
-  var philHealthDed = (emp.philHealth || 0) / 2;
-  var pagIbigDed = (emp.pagIbig || 0) / 2;
-  var govtDed = sssDed + philHealthDed + pagIbigDed;
-
-  var empDedList = scopedEmployeeDeductions();
-  var customDeds = [];
-  for (var m = 0; m < empDedList.length; m++) {
-    var dd = empDedList[m];
-    if (dd.empId !== emp.id || !dd.active) continue;
-    var dt2 = getDeductionType(dd.typeId); if (!dt2) continue;
-    if (dt2.method === 'attendance_late' || dt2.method === 'attendance_ut' || dt2.method === 'attendance_absent') continue;
-    var amt = dd.amount || 0;
-    if (dd.frequency === 'per_month') amt = amt / 2;
-    if (dd.balance > 0) amt = Math.min(amt, dd.balance);
-    if (amt > 0) customDeds.push({ name: dt2.name, amount: amt, id: dd.id });
-  }
-  var customDedTotal = 0;
-  for (var c = 0; c < customDeds.length; c++) customDedTotal += customDeds[c].amount;
-
-  var attendanceDedTotal = lateDed + utDed + absentDed;
-  var totalDed = attendanceDedTotal + govtDed + customDedTotal;
-  var netPay = gross - totalDed;
-
-  return {
-    daysPresent: daysPresent, daysAbsent: daysAbsent, daysLeave: daysLeave, daysPaidLeave: daysPaidLeave,
-    payableDays: payableDays, lateMins: lateMins, utMins: utMins, otHrs: otHrs,
-    basePay: basePay, lateDed: lateDed, utDed: utDed, absentDed: absentDed,
-    otPay: otPay, holidayPay: holidayPay,
-    sssDed: sssDed, philHealthDed: philHealthDed, pagIbigDed: pagIbigDed, govtDed: govtDed,
-    customDeds: customDeds, customDedTotal: customDedTotal,
-    attendanceDedTotal: attendanceDedTotal, totalDed: totalDed,
-    gross: gross, netPay: netPay, hourly: hourly, perMin: perMin
-  };
-}
+/* computePay() lives in payroll-core.js (shared with the Employee Portal) */
 
 /* =================================================================
    PAYROLL
@@ -1516,7 +1457,9 @@ function renderDeductionTypesTab() {
 
 function renderEmployeeAssignmentsTab() {
   document.getElementById('topbarActions').innerHTML = '<button onclick="openAddEmpDeduction()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Assign Deduction</button>';
-  var list = scopedEmployeeDeductions();
+  var allDeds = scopedEmployeeDeductions();
+  var pendingReqs = allDeds.filter(function (d) { return d.pending; });
+  var list = allDeds.filter(function (d) { return !d.pending && d.status !== 'rejected'; });
   var byEmp = {};
   for (var i = 0; i < list.length; i++) {
     if (!byEmp[list[i].empId]) byEmp[list[i].empId] = [];
@@ -1524,6 +1467,7 @@ function renderEmployeeAssignmentsTab() {
   }
   var html = '';
   html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-4 border-blue-500 rounded px-4 py-3">Assign fixed deductions (loans, cash advances, cash bonds) to specific employees.</div>';
+  html += renderCashAdvanceRequests(pendingReqs);
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Employee Deduction Assignments</div><div class="text-xs text-slate-500 mt-0.5">' + list.length + ' active</div></div>';
   var empIds = Object.keys(byEmp);
@@ -1733,6 +1677,15 @@ function showPayslip(empId) {
 
   document.getElementById('psTitle').textContent = 'Payslip — ' + emp.name;
   var html = '';
+  var empDisputes = state.disputes.filter(function (d) { return d.empId === emp.id && d.periodId === period.id && disputeIsOpen(d); });
+  if (empDisputes.length) {
+    html += '<div class="mb-4 border-l-4 border-violet-500 bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-300 px-4 py-3 rounded text-xs flex items-center justify-between gap-3">';
+    html += '<span><strong>' + empDisputes.length + ' open dispute' + (empDisputes.length > 1 ? 's' : '') + '</strong> filed by this employee for this period.</span>';
+    html += '<button onclick="closeModal(\'modalPayslip\');openDisputeDetail(\'' + empDisputes[0].id + '\')" class="px-2 py-1 rounded-md bg-violet-600 text-white text-[11px] font-medium shrink-0">Review →</button></div>';
+  }
+  if (isPeriodFinalized(emp.branchId, period.id)) {
+    html += '<div class="mb-4 text-[11px] text-slate-500">Payroll for this period is <strong class="text-emerald-600">finalized</strong>. Figures below are recomputed from current records; the employee sees the finalized snapshot.</div>';
+  }
   if (p.netPay < (p.gross * 0.5) && p.gross > 0) {
     html += '<div class="mb-4 border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-4 py-3 rounded text-xs">';
     html += '<strong>⚠ Warning:</strong> Net pay has fallen below 50% of gross due to heavy deductions.';
@@ -1765,6 +1718,7 @@ function showPayslip(empId) {
   }
   html += psRow('Overtime (' + p.otHrs + ' hrs)', fmt$(p.otPay), 'text-emerald-600');
   html += psRow('Holiday Pay', fmt$(p.holidayPay), 'text-emerald-600');
+  for (var ae = 0; ae < p.adjustments.length; ae++) if (p.adjustments[ae].amount >= 0) html += psRow(esc(p.adjustments[ae].label), fmt$(p.adjustments[ae].amount), 'text-emerald-600');
   html += '<div class="flex justify-between py-2 text-sm font-bold"><span>Gross Pay</span><span>' + fmt$(p.gross) + '</span></div>';
 
   html += psHead('Attendance Deductions');
@@ -1780,6 +1734,11 @@ function showPayslip(empId) {
   if (p.customDeds.length) {
     html += psHead('Other Deductions');
     for (var i = 0; i < p.customDeds.length; i++) html += psRow(esc(p.customDeds[i].name), '− ' + fmt$(p.customDeds[i].amount), 'text-red-600');
+  }
+  var negAdj = p.adjustments.filter(function (a) { return a.amount < 0; });
+  if (negAdj.length) {
+    html += psHead('Adjustments');
+    for (var na = 0; na < negAdj.length; na++) html += psRow(esc(negAdj[na].label), '− ' + fmt$(-negAdj[na].amount), 'text-red-600');
   }
   html += '<div class="my-4 h-px bg-slate-200 dark:bg-slate-800"></div>';
   html += psRow('Total Deductions', '− ' + fmt$(p.totalDed), 'text-red-600');
@@ -1805,10 +1764,15 @@ async function finalizePayroll() {
   var period = selectedPeriod(); if (!period) return;
   var ctx = getBranchContext();
   if (ctx === 'all') { toast('Select a specific branch to finalize.', 'amber'); return; }
+  var existing = getFinalizedRecord(ctx, period.id);
+  var openDisp = state.disputes.filter(function (d) { return d.branchId === ctx && d.periodId === period.id && disputeIsOpen(d); }).length;
   var ok = await confirmDialog(
-    'Finalize payroll?',
-    'Finalize payroll for ' + period.label + '? Loan balances will be deducted automatically. This creates a snapshot.',
-    { icon: 'question', confirmText: 'Finalize payroll' }
+    existing ? 'Re-finalize payroll?' : 'Finalize payroll?',
+    (existing
+      ? period.label + ' was already finalized on ' + fmtDateTime(existing.finalizedAt) + '. Re-finalizing replaces the snapshot employees see. Loan balances will NOT be deducted again.'
+      : 'Finalize payroll for ' + period.label + '? Loan balances will be deducted automatically and employees will see this as their final payslip.') +
+    (openDisp ? '\n\n⚠ ' + openDisp + ' pay dispute' + (openDisp > 1 ? 's are' : ' is') + ' still open for this period.' : ''),
+    { icon: openDisp ? 'warning' : 'question', confirmText: existing ? 'Re-finalize' : 'Finalize payroll' }
   );
   if (!ok) return;
   var emps = scopedEmployees().filter(function (e) { return e.status !== 'archived'; });
@@ -1817,13 +1781,18 @@ async function finalizePayroll() {
     var emp = emps[i];
     var entries = scopedAttendance().filter(function (a) { return a.empId === emp.id && a.date >= period.start && a.date <= period.end; });
     var p = computePay(emp, period, entries);
-    snapshot.push({ empId: emp.id, empName: emp.name, netPay: p.netPay, totalDed: p.totalDed, gross: p.gross });
+    snapshot.push({ empId: emp.id, empName: emp.name, empCode: emp.empId, netPay: p.netPay, totalDed: p.totalDed, gross: p.gross, p: p });
   }
-  for (var k = 0; k < state.employeeDeductions.length; k++) {
-    var d = state.employeeDeductions[k];
-    if (d.branchId !== ctx) continue;
-    if (d.balance > 0 && d.frequency === 'per_cutoff') d.balance = Math.max(0, d.balance - d.amount);
+  if (!existing) {
+    for (var k = 0; k < state.employeeDeductions.length; k++) {
+      var d = state.employeeDeductions[k];
+      if (d.branchId !== ctx || !d.active || d.pending) continue;
+      if (d.startPeriodId && period.id < d.startPeriodId) continue;
+      if (d.balance > 0 && d.frequency === 'per_cutoff') d.balance = Math.max(0, d.balance - d.amount);
+    }
   }
+  state.adjustments.forEach(function (a) { if (a.branchId === ctx && a.periodId === period.id && a.status !== 'void') a.status = 'paid'; });
+  if (existing) state.payrollHistory = state.payrollHistory.filter(function (r) { return r !== existing; });
   var totalNet = 0;
   for (var s = 0; s < snapshot.length; s++) totalNet += snapshot[s].netPay;
   state.payrollHistory.unshift({
@@ -1884,6 +1853,7 @@ function renderDashboard() {
   html += statCard('Today Present', presentToday, 'cyan');
   html += statCard('Missing Bio', missingBio, 'violet');
   html += '</div>';
+  html += renderAttentionPanel();
 
   if (!scopedEmployees().length) {
     html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-4 border-blue-500 rounded px-4 py-3">👋 <strong>Welcome to PayTrack CRM.</strong> Add employees, then import biometric data or log attendance manually.</div>';
@@ -2294,6 +2264,7 @@ function renderReports() {
   html += cardReport('Employee Directory', 'Full employee list for this branch.', 'Export CSV', 'exportEmployeesCSV()');
   html += cardReport('Leaves Register', 'All leave records for this branch.', 'Export CSV', 'exportLeavesCSV()');
   html += cardReport('Deductions Register', 'Employee deduction assignments.', 'Export CSV', 'exportDeductionsCSV()');
+  html += cardReport('Pay Disputes Register', 'Every dispute with category, claim, outcome, and resolution time.', 'Export CSV', 'exportDisputesCSV()');
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">';
   html += '<div class="font-semibold text-sm mb-1">Backup & Restore</div>';
   html += '<p class="text-xs text-slate-500 mb-4">Full JSON backup or restore.</p>';
@@ -2398,6 +2369,7 @@ function exportBackup() {
     employees: scopedEmployees(), attendance: scopedAttendance(), leaves: scopedLeaves(),
     deductionTypes: scopedDeductionTypes(), employeeDeductions: scopedEmployeeDeductions(),
     importBatches: scopedImportBatches(), logs: scopedLogs(), settings: state.settings,
+    disputes: scopedDisputes(), adjustments: q(state.adjustments),
     branches: state.branches.filter(function (b) { return canAccessBranch(b.id); })
   };
   downloadFile('paytrack_backup_' + today() + '.json', 'application/json', JSON.stringify(data, null, 2));
