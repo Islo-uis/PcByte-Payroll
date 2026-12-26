@@ -16,366 +16,206 @@
   body { font-family: 'Inter', system-ui, sans-serif; }
   ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-thumb { background: rgba(100,116,139,.35); border-radius: 99px; }
+  .overlay { transition: opacity .15s ease; }
+  .overlay.hidden-fade { opacity: 0; pointer-events: none; }
+  .modal-panel { transition: transform .15s ease; }
+  .overlay.hidden-fade .modal-panel { transform: translateY(12px) scale(.98); }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .line-row .dispute-btn { opacity: 0; }
+  .line-row:hover .dispute-btn, .line-row:focus-within .dispute-btn { opacity: 1; }
+  @media (hover: none) { .line-row .dispute-btn { opacity: 1; } }
 </style>
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
 
-<!-- HEADER -->
-<header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20">
-  <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 grid place-items-center text-white text-lg font-bold shadow-lg">◆</div>
-      <div>
-        <div class="font-bold text-base leading-tight">PayTrack CRM</div>
-        <div class="text-xs text-slate-500 dark:text-slate-400">Employee Self-Service Portal</div>
-      </div>
-    </div>
-    <div class="flex items-center gap-3">
-      <button onclick="toggleTheme()" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400" title="Toggle theme">
-        <span id="themeIcon">🌙</span><span id="themeLabel" class="hidden">Theme</span>
-      </button>
-      <div id="userBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-sm">
-        <div id="userAvatar" class="w-6 h-6 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-[10px] font-semibold">?</div>
-        <span id="userName" class="font-medium text-xs">Loading…</span>
-      </div>
-      <a href="index.html" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Admin</a>
-    </div>
-  </div>
-</header>
-
-<main class="max-w-5xl mx-auto px-4 py-8">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 mb-6">
-    <h1 class="text-xl font-bold mb-1" id="welcomeTitle">Welcome</h1>
-    <p class="text-sm text-slate-500 dark:text-slate-400">Submit leave requests and cash advance applications. Your submissions will be reviewed by your branch manager.</p>
-  </div>
-
-  <div class="inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-5">
-    <button class="portal-tab px-5 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-900 shadow-sm" onclick="switchTab('leave', this)">📅 Leave Request</button>
-    <button class="portal-tab px-5 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400" onclick="switchTab('cash', this)">💰 Cash Advance</button>
-    <button class="portal-tab px-5 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400" onclick="switchTab('history', this)">📋 My Requests</button>
-  </div>
-
-  <!-- LEAVE TAB -->
-  <div id="tab-leave" class="tab-panel">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
-      <h2 class="font-semibold text-base mb-1">Request a Leave</h2>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Choose your leave type, dates, and provide a reason.</p>
-      <form id="leaveForm" onsubmit="event.preventDefault(); submitLeave();" class="space-y-5">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-semibold mb-1.5">Leave Type *</label>
-            <select id="leaveType" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-              <option value="paid">Paid Leave</option>
-              <option value="unpaid">Unpaid Leave</option>
-              <option value="sick">Sick Leave</option>
-              <option value="emergency">Emergency Leave</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1.5">Reason Category</label>
-            <select id="leaveReason" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-              <option value="vacation">Vacation</option>
-              <option value="medical">Medical</option>
-              <option value="family">Family emergency</option>
-              <option value="personal">Personal</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1.5">Start Date *</label>
-            <input id="leaveStart" type="date" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1.5">End Date *</label>
-            <input id="leaveEnd" type="date" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-          </div>
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold mb-1.5">Additional Notes</label>
-            <textarea id="leaveNotes" rows="3" placeholder="Optional — provide any additional details" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
-          </div>
-        </div>
-        <div id="leaveDaysPreview" class="hidden text-xs text-slate-500 dark:text-slate-400 bg-blue-50 dark:bg-blue-950/30 border-l-4 border-blue-500 rounded px-3 py-2"></div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="document.getElementById('leaveForm').reset(); updateDaysPreview();" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Reset</button>
-          <button type="submit" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm">Submit Leave Request</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- CASH TAB -->
-  <div id="tab-cash" class="tab-panel hidden">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
-      <h2 class="font-semibold text-base mb-1">Request a Cash Advance</h2>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Subject to approval and repayment schedule.</p>
-      <form id="cashForm" onsubmit="event.preventDefault(); submitCash();" class="space-y-5">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-semibold mb-1.5">Amount (₱) *</label>
-            <input id="cashAmount" type="number" min="1" step="0.01" required placeholder="e.g. 3000" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1.5">Preferred Repayment Term *</label>
-            <select id="cashTerm" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-              <option value="1">1 cutoff</option>
-              <option value="2">2 cutoffs</option>
-              <option value="3">3 cutoffs</option>
-              <option value="4">4 cutoffs</option>
-              <option value="6">6 cutoffs</option>
-            </select>
-          </div>
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold mb-1.5">Purpose *</label>
-            <select id="cashPurpose" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-              <option value="emergency">Emergency expense</option>
-              <option value="medical">Medical / health</option>
-              <option value="education">Education / tuition</option>
-              <option value="family">Family obligation</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold mb-1.5">Details</label>
-            <textarea id="cashNotes" rows="3" placeholder="Explain the reason for this cash advance" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
-          </div>
-        </div>
-        <div id="cashPreview" class="hidden text-xs text-slate-500 dark:text-slate-400 bg-emerald-50 dark:bg-emerald-950/30 border-l-4 border-emerald-500 rounded px-3 py-2"></div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="document.getElementById('cashForm').reset(); updateCashPreview();" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Reset</button>
-          <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm">Submit Cash Advance</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- HISTORY TAB -->
-  <div id="tab-history" class="tab-panel hidden">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+<!-- ================= SIGN IN ================= -->
+<div id="loginView" class="hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-blue-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4">
+  <div class="w-full max-w-md">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-8">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 grid place-items-center text-white text-xl font-bold shadow-lg">◆</div>
         <div>
-          <h2 class="font-semibold text-base">My Requests</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Your leave and cash advance submissions</p>
+          <div class="font-bold text-lg leading-tight" data-company>PayTrack CRM</div>
+          <div class="text-xs text-slate-500">Employee Self-Service</div>
         </div>
-        <button onclick="loadMyRequests()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">↻ Refresh</button>
       </div>
-      <div id="historyBody" class="p-5">
-        <div class="text-center py-10 text-sm text-slate-500">Loading…</div>
+      <h1 class="text-xl font-semibold mb-1">Sign in to your portal</h1>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">See your payslips, raise pay concerns, and file leave or cash-advance requests.</p>
+      <form class="space-y-4" onsubmit="event.preventDefault(); portalLogin();">
+        <div>
+          <label for="pEmpId" class="block text-xs font-semibold mb-1.5">Employee ID</label>
+          <input id="pEmpId" autocomplete="username" required autofocus placeholder="e.g. EMP-0001"
+                 class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 uppercase">
+        </div>
+        <div>
+          <label for="pPin" class="block text-xs font-semibold mb-1.5">Portal PIN</label>
+          <input id="pPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" required placeholder="••••"
+                 class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm tracking-[.3em] focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div id="pError" class="hidden text-sm text-red-600 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2"></div>
+        <button id="pBtn" type="submit" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm disabled:opacity-60">Sign in</button>
+      </form>
+      <div class="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 space-y-1">
+        <div class="font-semibold">Demo</div>
+        <div><code>EMP-0001</code>, <code>EMP-0002</code> or <code>EMP-0003</code> · PIN <code>1234</code></div>
+        <div>Forgot your PIN? Ask your branch manager to reset it.</div>
       </div>
     </div>
+    <p class="text-center text-xs text-slate-400 mt-4"><a href="login.html" class="hover:text-blue-600">Staff / manager sign-in →</a></p>
   </div>
-</main>
+</div>
 
-<!-- Load shared dependencies in the correct order -->
+<!-- ================= PORTAL ================= -->
+<div id="portalView" class="hidden min-h-screen">
+  <header class="bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 grid place-items-center text-white font-bold shadow shrink-0">◆</div>
+        <div class="min-w-0">
+          <div class="font-bold text-sm leading-tight truncate" data-company>PayTrack CRM</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Employee Portal</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="toggleTheme()" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400" title="Toggle theme"><span id="themeIcon">🌙</span><span id="themeLabel" class="hidden"></span></button>
+        <button onclick="switchTab('home')" class="relative p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" title="Updates">🔔<span id="bellBadge" class="hidden absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold grid place-items-center">0</span></button>
+        <div class="flex items-center gap-2 pl-2 ml-1 border-l border-slate-200 dark:border-slate-800">
+          <div id="meAvatar" class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-xs font-semibold">?</div>
+          <div class="hidden sm:block leading-tight">
+            <div id="meName" class="text-xs font-semibold">—</div>
+            <div id="meSub" class="text-[10px] text-slate-500">—</div>
+          </div>
+          <button onclick="portalLogout()" class="ml-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40">Sign out</button>
+        </div>
+      </div>
+    </div>
+    <nav class="max-w-6xl mx-auto px-4 flex gap-1 overflow-x-auto no-scrollbar" id="tabBar">
+      <button data-tab="home" onclick="switchTab('home')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Home</button>
+      <button data-tab="payslips" onclick="switchTab('payslips')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Payslips</button>
+      <button data-tab="disputes" onclick="switchTab('disputes')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Pay Disputes <span id="tabDisputeBadge" class="hidden ml-1 text-[10px] font-bold bg-violet-600 text-white rounded-full px-1.5 py-0.5">0</span></button>
+      <button data-tab="leave" onclick="switchTab('leave')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Leave</button>
+      <button data-tab="cash" onclick="switchTab('cash')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Cash Advance</button>
+      <button data-tab="requests" onclick="switchTab('requests')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">My Requests</button>
+    </nav>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    <section id="tab-home" class="tab-panel"></section>
+    <section id="tab-payslips" class="tab-panel hidden"></section>
+    <section id="tab-disputes" class="tab-panel hidden"></section>
+
+    <!-- LEAVE -->
+    <section id="tab-leave" class="tab-panel hidden">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 max-w-3xl">
+        <h2 class="font-semibold text-base mb-1">Request a leave</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Your branch manager will review it. Approved paid and sick leave are credited on your payslip.</p>
+        <form id="leaveForm" onsubmit="event.preventDefault(); submitLeave();" class="space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">Leave type *</label>
+              <select id="leaveType" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">Reason</label>
+              <select id="leaveReason" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="Vacation">Vacation</option><option value="Medical">Medical</option><option value="Family emergency">Family emergency</option><option value="Personal">Personal</option><option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">Start date *</label>
+              <input id="leaveStart" type="date" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">End date *</label>
+              <input id="leaveEnd" type="date" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold mb-1.5">Notes</label>
+              <textarea id="leaveNotes" rows="3" placeholder="Optional — anything your manager should know" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+            </div>
+          </div>
+          <div id="leaveDaysPreview" class="hidden text-xs text-slate-600 dark:text-slate-300 bg-blue-50 dark:bg-blue-950/30 border-l-4 border-blue-500 rounded px-3 py-2"></div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="document.getElementById('leaveForm').reset(); updateDaysPreview();" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Reset</button>
+            <button type="submit" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm">Submit leave request</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- CASH ADVANCE -->
+    <section id="tab-cash" class="tab-panel hidden">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 max-w-3xl">
+        <h2 class="font-semibold text-base mb-1">Request a cash advance</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Subject to approval. Once approved, repayment is deducted from each payroll.</p>
+        <div id="cashOutstanding"></div>
+        <form id="cashForm" onsubmit="event.preventDefault(); submitCash();" class="space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">Amount <span data-cur>₱</span> *</label>
+              <input id="cashAmount" type="number" min="1" step="0.01" required placeholder="e.g. 3000" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">Repay over *</label>
+              <select id="cashTerm" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="1">1 payroll</option><option value="2">2 payrolls</option><option value="3">3 payrolls</option><option value="4">4 payrolls</option><option value="6">6 payrolls</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold mb-1.5">Purpose *</label>
+              <select id="cashPurpose" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="Emergency expense">Emergency expense</option><option value="Medical / health">Medical / health</option><option value="Education / tuition">Education / tuition</option><option value="Family obligation">Family obligation</option><option value="Other">Other</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold mb-1.5">Details</label>
+              <textarea id="cashNotes" rows="3" placeholder="Briefly explain the reason" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+            </div>
+          </div>
+          <div id="cashPreview" class="hidden text-xs text-slate-600 dark:text-slate-300 bg-emerald-50 dark:bg-emerald-950/30 border-l-4 border-emerald-500 rounded px-3 py-2"></div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="document.getElementById('cashForm').reset(); updateCashPreview();" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Reset</button>
+            <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm">Submit request</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section id="tab-requests" class="tab-panel hidden"></section>
+  </main>
+</div>
+
+<!-- ================= NEW DISPUTE WIZARD ================= -->
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-end sm:items-center justify-center sm:p-4" id="modalNewDispute">
+  <div class="modal-panel bg-white dark:bg-slate-900 sm:rounded-2xl rounded-t-2xl w-full max-w-2xl max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800">
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+      <div>
+        <div class="font-semibold">Report a pay problem</div>
+        <div id="ndSteps" class="text-[11px] text-slate-500 mt-0.5"></div>
+      </div>
+      <button onclick="closePortalModal('modalNewDispute')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+    </div>
+    <div class="flex-1 overflow-y-auto p-5" id="ndBody"></div>
+    <div class="px-5 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-between gap-2 shrink-0" id="ndFooter"></div>
+  </div>
+</div>
+
+<!-- ================= DISPUTE VIEW ================= -->
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-end sm:items-center justify-center sm:p-4" id="modalDisputeView">
+  <div class="modal-panel bg-white dark:bg-slate-900 sm:rounded-2xl rounded-t-2xl w-full max-w-2xl max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800">
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+      <div class="min-w-0" id="dvHeader"></div>
+      <button onclick="closeDisputeView()" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">✕</button>
+    </div>
+    <div class="flex-1 overflow-y-auto p-5" id="dvBody"></div>
+    <div class="border-t border-slate-200 dark:border-slate-800 shrink-0" id="dvFooter"></div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="alerts.js"></script>
-<script src="auth.js?v=6"></script>
-
-<script>
-/* ============================================================
-   Employee Portal — uses shared state from auth.js and
-   dialogs from alerts.js. No local state.
-   ============================================================ */
-var me = null;
-
-/* Identify the employee (URL ?emp=<id>, else first employee) */
-function pickUser() {
-  var params = new URLSearchParams(window.location.search);
-  var empId = params.get('emp');
-  if (empId) {
-    for (var i = 0; i < state.employees.length; i++) {
-      if (state.employees[i].id === empId) { me = state.employees[i]; break; }
-    }
-  }
-  if (!me && state.employees.length) me = state.employees[0];
-  if (me) {
-    document.getElementById('userAvatar').textContent = initials(me.name);
-    document.getElementById('userName').textContent = me.name;
-    document.getElementById('welcomeTitle').textContent = 'Welcome, ' + me.name.split(' ')[0] + '!';
-  } else {
-    document.getElementById('welcomeTitle').textContent = 'No employee profile found';
-    document.getElementById('userName').textContent = 'Not signed in';
-  }
-}
-
-/* Tabs */
-function switchTab(tab, btn) {
-  document.querySelectorAll('.portal-tab').forEach(function (b) {
-    b.classList.remove('bg-white', 'dark:bg-slate-900', 'shadow-sm');
-    b.classList.add('text-slate-600', 'dark:text-slate-400');
-  });
-  btn.classList.add('bg-white', 'dark:bg-slate-900', 'shadow-sm');
-  btn.classList.remove('text-slate-600', 'dark:text-slate-400');
-  document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.add('hidden'); });
-  document.getElementById('tab-' + tab).classList.remove('hidden');
-  if (tab === 'history') loadMyRequests();
-}
-
-/* Leave */
-function updateDaysPreview() {
-  var s = document.getElementById('leaveStart').value;
-  var e = document.getElementById('leaveEnd').value;
-  var el = document.getElementById('leaveDaysPreview');
-  if (s && e) {
-    var d = calcLeaveDays(s, e);
-    if (d > 0) {
-      el.textContent = 'Total leave days: ' + d + ' day' + (d !== 1 ? 's' : '');
-      el.classList.remove('hidden');
-      return;
-    }
-  }
-  el.classList.add('hidden');
-}
-
-async function submitLeave() {
-  if (!me) { await errorDialog('No employee profile', 'Please sign in from the main app first.'); return; }
-  var type = document.getElementById('leaveType').value;
-  var reason = document.getElementById('leaveReason').value;
-  var start = document.getElementById('leaveStart').value;
-  var end = document.getElementById('leaveEnd').value;
-  var notes = document.getElementById('leaveNotes').value.trim();
-  if (!start || !end) { toast('Please select both start and end dates.', 'red'); return; }
-  if (end < start) { toast('End date must be after start date.', 'red'); return; }
-  var days = calcLeaveDays(start, end);
-  if (days <= 0) { toast('Please check the dates.', 'red'); return; }
-
-  var ok = await confirmDialog(
-    'Submit leave request?',
-    type.charAt(0).toUpperCase() + type.slice(1) + ' leave · ' + days + ' day' + (days !== 1 ? 's' : '') + '\n' +
-      fmtDate(start) + ' → ' + fmtDate(end),
-    { confirmText: 'Submit request' }
-  );
-  if (!ok) return;
-
-  state.leaves.push({
-    id: uid(),
-    branchId: me.branchId,
-    empId: me.id,
-    leaveType: type,
-    startDate: start,
-    endDate: end,
-    days: days,
-    reason: reason + (notes ? ' — ' + notes : ''),
-    status: 'pending',
-    createdBy: me.id,
-    approvedBy: null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  });
-  saveState();
-  toast('Leave request submitted!');
-  document.getElementById('leaveForm').reset();
-  updateDaysPreview();
-}
-
-/* Cash */
-function updateCashPreview() {
-  var amt = parseFloat(document.getElementById('cashAmount').value) || 0;
-  var term = parseInt(document.getElementById('cashTerm').value, 10) || 1;
-  var el = document.getElementById('cashPreview');
-  if (amt > 0) {
-    el.textContent = 'Repayment: ' + fmt$(amt / term) + ' per cutoff × ' + term +
-      ' cutoff' + (term !== 1 ? 's' : '') + ' = ' + fmt$(amt);
-    el.classList.remove('hidden');
-    return;
-  }
-  el.classList.add('hidden');
-}
-
-async function submitCash() {
-  if (!me) { await errorDialog('No employee profile', 'Please sign in from the main app first.'); return; }
-  var amt = parseFloat(document.getElementById('cashAmount').value);
-  var term = parseInt(document.getElementById('cashTerm').value, 10);
-  var purpose = document.getElementById('cashPurpose').value;
-  var notes = document.getElementById('cashNotes').value.trim();
-  if (!amt || amt <= 0) { toast('Please enter a valid amount.', 'red'); return; }
-
-  var ok = await confirmDialog(
-    'Submit cash advance request?',
-    fmt$(amt) + ' over ' + term + ' cutoff' + (term !== 1 ? 's' : '') + '\nPurpose: ' + purpose,
-    { confirmText: 'Submit request' }
-  );
-  if (!ok) return;
-
-  state.employeeDeductions.push({
-    id: uid(),
-    branchId: me.branchId,
-    empId: me.id,
-    typeId: null,
-    amount: amt / term,
-    frequency: 'per_cutoff',
-    balance: amt,
-    notes: 'Pending cash advance request — ' + purpose + (notes ? ' — ' + notes : ''),
-    active: false,
-    pending: true,
-    createdAt: new Date().toISOString()
-  });
-  saveState();
-  toast('Cash advance submitted!');
-  document.getElementById('cashForm').reset();
-  updateCashPreview();
-}
-
-/* History */
-function loadMyRequests() {
-  var body = document.getElementById('historyBody');
-  if (!me) { body.innerHTML = '<div class="text-center py-10 text-sm text-slate-500">No employee profile found.</div>'; return; }
-
-  var myLeaves = state.leaves.filter(function (l) { return l.empId === me.id; });
-  var myCash = (state.employeeDeductions || []).filter(function (d) { return d.empId === me.id && d.pending; });
-
-  if (!myLeaves.length && !myCash.length) {
-    body.innerHTML = '<div class="text-center py-10 text-slate-500"><div class="text-4xl opacity-50 mb-3">📋</div><div class="text-sm font-medium">No requests yet</div><div class="text-xs mt-1">Submit a leave or cash advance to see it here.</div></div>';
-    return;
-  }
-
-  var html = '';
-
-  if (myLeaves.length) {
-    myLeaves.sort(function (a, b) { return (b.createdAt || '').localeCompare(a.createdAt || ''); });
-    html += '<div class="mb-6"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-3">📅 Leave Requests (' + myLeaves.length + ')</div>';
-    html += '<div class="w-full overflow-x-auto"><table class="w-full min-w-[600px] text-sm"><thead class="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase tracking-wider text-slate-500"><tr><th class="px-3 py-2 text-left">Type</th><th class="px-3 py-2 text-left">Start</th><th class="px-3 py-2 text-left">End</th><th class="px-3 py-2 text-right">Days</th><th class="px-3 py-2 text-left">Status</th></tr></thead><tbody>';
-    for (var i = 0; i < myLeaves.length; i++) {
-      var l = myLeaves[i];
-      var sc = { approved: 'emerald', pending: 'amber', rejected: 'red', cancelled: 'slate' }[l.status] || 'slate';
-      html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full ' + (l.leaveType === 'paid' ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300' : 'bg-slate-100 text-slate-600') + '">' + esc(l.leaveType) + '</span></td>' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(l.startDate) + '</td>' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(l.endDate) + '</td>' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + l.days + '</td>' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-' + sc + '-100 dark:bg-' + sc + '-950/40 text-' + sc + '-700 dark:text-' + sc + '-300">' + l.status + '</span></td></tr>';
-    }
-    html += '</tbody></table></div></div>';
-  }
-
-  if (myCash.length) {
-    html += '<div><div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-3">💰 Cash Advance Requests (' + myCash.length + ')</div>';
-    html += '<div class="w-full overflow-x-auto"><table class="w-full min-w-[600px] text-sm"><thead class="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase tracking-wider text-slate-500"><tr><th class="px-3 py-2 text-left">Amount</th><th class="px-3 py-2 text-left">Per Cutoff</th><th class="px-3 py-2 text-left">Balance</th><th class="px-3 py-2 text-left">Purpose</th><th class="px-3 py-2 text-left">Status</th></tr></thead><tbody>';
-    for (var j = 0; j < myCash.length; j++) {
-      var c = myCash[j];
-      html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-semibold">' + fmt$(c.balance || c.amount) + '</td>' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + fmt$(c.amount) + '</td>' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + fmt$(c.balance || 0) + '</td>' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500 max-w-[200px] truncate">' + esc(c.notes || '—') + '</td>' +
-        '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300">pending</span></td></tr>';
-    }
-    html += '</tbody></table></div></div>';
-  }
-
-  body.innerHTML = html;
-}
-
-/* Init */
-(function () {
-  loadState();
-  applyTheme();
-  pickUser();
-  loadMyRequests();
-  document.getElementById('leaveStart').addEventListener('change', updateDaysPreview);
-  document.getElementById('leaveEnd').addEventListener('change', updateDaysPreview);
-  document.getElementById('cashAmount').addEventListener('input', updateCashPreview);
-  document.getElementById('cashTerm').addEventListener('change', updateCashPreview);
-})();
-</script>
+<script src="auth.js?v=7"></script>
+<script src="payroll-core.js?v=7"></script>
+<script src="employee.js?v=7"></script>
 </body>
 </html>

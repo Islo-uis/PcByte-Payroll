@@ -15,16 +15,27 @@ var state = {
   payrollHistory: [],
   importBatches: [],
   logs: [],
-  settings: { theme: 'light', currency: '₱', grace: 0, absentRule: 'full_day', company: '' }
+  disputes: [],
+  adjustments: [],
+  settings: { theme: 'light', currency: '₱', grace: 0, absentRule: 'full_day', company: '', disputeSlaDays: 5, disputeWindowDays: 60 }
 };
 var STORE_KEY = 'paytrack_crm_v3';
 var SESSION_KEY = 'paytrack_session';
 
-/* Leave types (extensible) */
+/* Leave types (extensible). `paid` = credited as a payable day in payroll. */
 var LEAVE_TYPES = [
-  { id: 'paid',   label: 'Paid Leave' },
-  { id: 'unpaid', label: 'Unpaid Leave' }
+  { id: 'paid',      label: 'Paid Leave',      paid: true },
+  { id: 'sick',      label: 'Sick Leave',      paid: true },
+  { id: 'unpaid',    label: 'Unpaid Leave',    paid: false },
+  { id: 'emergency', label: 'Emergency Leave', paid: false }
 ];
+function getLeaveType(id) { for (var i = 0; i < LEAVE_TYPES.length; i++) if (LEAVE_TYPES[i].id === id) return LEAVE_TYPES[i]; return null; }
+function isPaidLeaveType(id) { var t = getLeaveType(id); return !!(t && t.paid); }
+function leaveTypeLabel(id) { var t = getLeaveType(id); return t ? t.label : (id || '—'); }
+function leaveTypeBadge(id) {
+  var cls = isPaidLeaveType(id) ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+  return '<span class="text-[10px] px-2 py-0.5 rounded-full ' + cls + '">' + esc(leaveTypeLabel(id)) + '</span>';
+}
 var LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
 
 /* ---------- UTILITIES ---------- */
@@ -38,7 +49,7 @@ function timeToMins(t) { if (!t) return null; var p = t.split(':'); return parse
 function shiftHrs(si, so) { var d = (timeToMins(so) || 0) - (timeToMins(si) || 0); return d / 60 || 8; }
 var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function fmtDate(d) { if (!d) return '—'; var p = d.split('-'); return MONTHS[parseInt(p[1], 10) - 1] + ' ' + parseInt(p[2], 10) + ', ' + p[0]; }
-function today() { return new Date().toISOString().split('T')[0]; }
+function today() { var n = new Date(); return n.getFullYear() + '-' + pad2(n.getMonth() + 1) + '-' + pad2(n.getDate()); }
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -53,8 +64,12 @@ function initials(name) {
 
 /* ---------- STORAGE ---------- */
 function saveState() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
-  catch (e) { console.error('[PayTrack] saveState', e); }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); return true; }
+  catch (e) {
+    console.error('[PayTrack] saveState', e);
+    if (window.toast) toast('Could not save — browser storage is full. Remove large attachments or export a backup.', 'red');
+    return false;
+  }
 }
 function loadState() {
   try {
@@ -72,6 +87,8 @@ function loadState() {
         state.payrollHistory = p.payrollHistory || [];
         state.importBatches = p.importBatches || [];
         state.logs = p.logs || [];
+        state.disputes = p.disputes || [];
+        state.adjustments = p.adjustments || [];
         state.settings = p.settings || state.settings;
       }
     }
@@ -79,6 +96,14 @@ function loadState() {
   if (!state.settings) state.settings = { theme: 'light', currency: '₱', grace: 0, absentRule: 'full_day', company: '' };
   if (!state.settings.theme) state.settings.theme = 'light';
   if (!state.settings.currency) state.settings.currency = '₱';
+  if (!(state.settings.disputeSlaDays > 0)) state.settings.disputeSlaDays = 5;
+  if (!(state.settings.disputeWindowDays > 0)) state.settings.disputeWindowDays = 60;
+  // Migration: every employee needs a portal PIN to sign in to the Employee Portal
+  var migrated = false;
+  for (var m = 0; m < state.employees.length; m++) {
+    if (!state.employees[m].pin) { state.employees[m].pin = '1234'; migrated = true; }
+  }
+  if (migrated) saveState();
 
   // Self-heal: reseed if admin or branches are missing
   var hasAdmin = false;
@@ -121,13 +146,13 @@ function seedFresh() {
 
   var now = new Date(), y = now.getFullYear(), m = pad2(now.getMonth() + 1);
   var base = now.getDate() <= 15 ? (y + '-' + m + '-01') : (y + '-' + m + '-16');
-  function d(n) { var dt = new Date(base); dt.setDate(dt.getDate() + n); return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); }
+  function d(n) { var dt = new Date(base + 'T00:00:00'); dt.setDate(dt.getDate() + n); return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); }
 
   var e1 = uid(), e2 = uid(), e3 = uid();
   state.employees = [
-    { id: e1, branchId: bA, empId: 'EMP-0001', biometricId: '1042', name: 'Maria Santos', position: 'Senior Associate', department: 'Operations', contact: '09171234567', status: 'active', type: 'regular', dailyRate: 620, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 800, philHealth: 400, pagIbig: 200, createdAt: new Date().toISOString() },
-    { id: e2, branchId: bA, empId: 'EMP-0002', biometricId: '1043', name: 'Jose Reyes', position: 'Manager', department: 'Management', contact: '09181234567', status: 'active', type: 'exempt', dailyRate: 750, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 1000, philHealth: 500, pagIbig: 200, createdAt: new Date().toISOString() },
-    { id: e3, branchId: bA, empId: 'EMP-0003', biometricId: '1044', name: 'Ana Cruz', position: 'Associate', department: 'Operations', contact: '09191234567', status: 'active', type: 'regular', dailyRate: 580, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 700, philHealth: 350, pagIbig: 200, createdAt: new Date().toISOString() }
+    { id: e1, branchId: bA, empId: 'EMP-0001', biometricId: '1042', name: 'Maria Santos', position: 'Senior Associate', department: 'Operations', contact: '09171234567', status: 'active', type: 'regular', dailyRate: 620, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 800, philHealth: 400, pagIbig: 200, pin: '1234', createdAt: new Date().toISOString() },
+    { id: e2, branchId: bA, empId: 'EMP-0002', biometricId: '1043', name: 'Jose Reyes', position: 'Manager', department: 'Management', contact: '09181234567', status: 'active', type: 'exempt', dailyRate: 750, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 1000, philHealth: 500, pagIbig: 200, pin: '1234', createdAt: new Date().toISOString() },
+    { id: e3, branchId: bA, empId: 'EMP-0003', biometricId: '1044', name: 'Ana Cruz', position: 'Associate', department: 'Operations', contact: '09191234567', status: 'active', type: 'regular', dailyRate: 580, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 700, philHealth: 350, pagIbig: 200, pin: '1234', createdAt: new Date().toISOString() }
   ];
   state.attendance = [
     { id: uid(), branchId: bA, empId: e1, date: d(0), dayStatus: 'present', bioStatus: 'complete', timeIn: '08:12', timeOut: '17:00', late: 12, ut: 0, ot: 0, holiday: 'none', notes: '', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() },
@@ -136,6 +161,12 @@ function seedFresh() {
     { id: uid(), branchId: bA, empId: e3, date: d(0), dayStatus: 'present', bioStatus: 'complete', timeIn: '08:00', timeOut: '17:00', late: 0, ut: 0, ot: 0, holiday: 'none', notes: '', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() },
     { id: uid(), branchId: bA, empId: e3, date: d(1), dayStatus: 'absent', bioStatus: 'no_bio', timeIn: '', timeOut: '', late: 0, ut: 0, ot: 0, holiday: 'none', notes: 'No show', source: 'manual', importBatchId: null, createdAt: new Date().toISOString() }
   ];
+  state.disputes = [];
+  state.adjustments = [];
+  state.payrollHistory = [];
+  state.leaves = [];
+  state.employeeDeductions = [];
+  state.importBatches = [];
   saveState();
 }
 
@@ -223,7 +254,7 @@ function getPaidLeaveDates(empId) {
     var l = state.leaves[i];
     if (l.empId !== empId) continue;
     if (l.status !== 'approved') continue;
-    if (l.leaveType !== 'paid') continue;
+    if (!isPaidLeaveType(l.leaveType)) continue;
     var d = new Date(l.startDate + 'T00:00:00');
     var end = new Date(l.endDate + 'T00:00:00');
     while (d <= end) {
