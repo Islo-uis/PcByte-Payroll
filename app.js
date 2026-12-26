@@ -30,7 +30,7 @@ var PAGE_TITLES = {
   dashboard: ['Dashboard', 'Overview of your business'],
   employees: ['People', 'Employee directory'],
   employeeProfile: ['Employee Profile', ''],
-  attendance: ['Attendance', 'Time records & corrections'],
+  attendance: ['Timesheets', 'Time records & employee corrections'],
   leaves: ['Leaves', 'Paid & unpaid leave management'],
   disputes: ['Pay Disputes', 'Employee payroll concerns & corrections'],
   settings: ['Settings', 'Company & payroll policies'],
@@ -119,6 +119,90 @@ document.addEventListener('keydown', function (e) {
     var open = document.querySelectorAll('.overlay:not(.hidden)');
     for (var i = 0; i < open.length; i++) closeModal(open[i].id);
     closeUserMenu();
+  }
+});
+
+/* =================================================================
+   QUICK JUMP (⌘K / Ctrl+K, or "/")
+   ================================================================= */
+var palItems = [], palIdx = 0;
+function openPalette() {
+  openModal('modalPalette');
+  var i = document.getElementById('palInput'); i.value = '';
+  renderPalette('');
+  setTimeout(function () { i.focus(); }, 30);
+}
+function paletteSource() {
+  var out = [];
+  var oc = scopedDisputes().filter(function (d) { return d.corrections && disputeIsOpen(d); }).length;
+  if (oc) out.push({ icon: '🕘', label: 'Review ' + oc + ' timesheet correction' + (oc > 1 ? 's' : ''), sub: 'Timesheets', run: function () { goto('attendance'); } });
+  var pl = pendingLeaveRequests().length;
+  if (pl) out.push({ icon: '◇', label: 'Approve ' + pl + ' leave request' + (pl > 1 ? 's' : ''), sub: 'Leaves', run: function () { leaveStatusFilter = 'pending'; goto('leaves'); } });
+  out.push({ icon: '+', label: 'Log attendance', sub: 'Action', run: function () { openAddAttendance(); } });
+  out.push({ icon: '+', label: 'Add employee', sub: 'Action', run: function () { openAddEmployee(); } });
+  out.push({ icon: '+', label: 'File leave for an employee', sub: 'Action', run: function () { openAddLeave(); } });
+  Object.keys(PAGE_TITLES).forEach(function (k) {
+    if (k === 'employeeProfile') return;
+    if ((k === 'branches' || k === 'users' || k === 'settings') && !isAdmin()) return;
+    out.push({ icon: '→', label: PAGE_TITLES[k][0], sub: PAGE_TITLES[k][1], run: function () { goto(k); } });
+  });
+  scopedEmployees().filter(function (e) { return e.status !== 'archived'; }).forEach(function (e) {
+    out.push({ icon: initials(e.name), label: e.name, sub: (e.empId || '') + ' · ' + (e.department || '') + ' · ' + getBranchName(e.branchId), run: function () { goto('employeeProfile', e.id); }, person: true });
+  });
+  scopedDisputes().forEach(function (d) {
+    var e = getEmployee(d.empId) || {};
+    out.push({ icon: '⚑', label: d.ticketNo + ' · ' + (e.name || ''), sub: getDisputeCategory(d.category).label + ' · ' + (DISPUTE_STATUS[d.status] || {}).label, run: function () { openDisputeDetail(d.id); }, closed: !disputeIsOpen(d) });
+  });
+  return out;
+}
+function renderPalette(qs) {
+  var words = (qs || '').toLowerCase().split(/\s+/).filter(Boolean);
+  var all = paletteSource();
+  if (!words.length) palItems = all.filter(function (x) { return !x.person && !x.closed; });
+  else {
+    // Rank: label starts with query → a word in the label does → label contains → only the subtitle matches
+    palItems = all.map(function (x, i) {
+      var label = x.label.toLowerCase(), hay = label + ' ' + (x.sub || '').toLowerCase();
+      if (!words.every(function (w) { return hay.indexOf(w) >= 0; })) return null;
+      var w0 = words[0], score = label.indexOf(w0) === 0 ? 0 : (new RegExp('(^|[^a-z0-9])' + w0.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(label) ? 1 : (label.indexOf(w0) >= 0 ? 2 : 3));
+      return { x: x, s: score + (x.closed ? 0.5 : 0), i: i };
+    }).filter(Boolean).sort(function (a, b) { return a.s - b.s || a.i - b.i; }).map(function (r) { return r.x; });
+  }
+  palItems = palItems.slice(0, 40);
+  palIdx = 0;
+  paintPalette();
+}
+function paintPalette() {
+  var h = '';
+  if (!palItems.length) h = '<div class="px-4 py-8 text-center text-sm text-slate-500">No matches</div>';
+  palItems.forEach(function (x, i) {
+    h += '<button data-i="' + i + '" onmouseenter="palIdx=' + i + ';paintPaletteSel()" onclick="runPalette(' + i + ')" class="pal-row w-full flex items-center gap-3 px-4 py-2 text-left text-sm ' + (i === palIdx ? 'bg-blue-50 dark:bg-blue-950/40' : '') + '">' +
+      '<span class="w-7 h-7 rounded-lg grid place-items-center text-[11px] font-semibold shrink-0 ' + (x.person ? 'bg-gradient-to-br from-blue-500 to-purple-500 text-white' : 'bg-slate-100 dark:bg-slate-800') + '">' + esc(x.icon) + '</span>' +
+      '<span class="flex-1 min-w-0"><span class="block truncate">' + esc(x.label) + '</span><span class="block text-[11px] text-slate-500 truncate">' + esc(x.sub || '') + '</span></span></button>';
+  });
+  document.getElementById('palList').innerHTML = h;
+}
+function paintPaletteSel() {
+  document.querySelectorAll('#palList .pal-row').forEach(function (b) { var on = +b.getAttribute('data-i') === palIdx; b.classList.toggle('bg-blue-50', on); b.classList.toggle('dark:bg-blue-950/40', on); if (on) b.scrollIntoView({ block: 'nearest' }); });
+}
+function paletteKey(e) {
+  if (e.key === 'ArrowDown') { e.preventDefault(); palIdx = Math.min(palItems.length - 1, palIdx + 1); paintPaletteSel(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); palIdx = Math.max(0, palIdx - 1); paintPaletteSel(); }
+  else if (e.key === 'Enter') { e.preventDefault(); runPalette(palIdx); }
+}
+function runPalette(i) {
+  var x = palItems[i]; if (!x) return;
+  closeModal('modalPalette');
+  setTimeout(x.run, 160);
+}
+document.addEventListener('keydown', function (e) {
+  var k = (e.key || '').toLowerCase();
+  var typing = /^(input|textarea|select)$/i.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable);
+  if (((e.metaKey || e.ctrlKey) && k === 'k') || (k === '/' && !typing)) {
+    if (!document.getElementById('modalPalette')) return;
+    if (!getSession()) return;
+    e.preventDefault();
+    openPalette();
   }
 });
 
@@ -781,15 +865,7 @@ function prefillShift() {
   document.getElementById('attTimeIn').value = e.shiftIn;
   document.getElementById('attTimeOut').value = e.shiftOut;
 }
-function autoLateUT(emp, tIn, tOut, bioStatus) {
-  var g = grace();
-  var si = timeToMins(emp.shiftIn), so = timeToMins(emp.shiftOut);
-  var late = 0, ut = 0;
-  if (bioStatus === 'no_bio') return { late: 0, ut: 0 };
-  if (tIn && bioStatus !== 'out_only') { var im = timeToMins(tIn); if (im > si + g) late = im - si; }
-  if (tOut && bioStatus !== 'in_only') { var om = timeToMins(tOut); if (om < so) ut = so - om; }
-  return { late: late, ut: ut };
-}
+/* autoLateUT() lives in payroll-core.js (shared with the Employee Portal) */
 
 async function saveAttendance() {
   var empId = document.getElementById('attEmp').value;
@@ -949,11 +1025,11 @@ function renderAttendance() {
   }
 
   document.getElementById('topbarActions').innerHTML =
-    '<button onclick="goto(\'import\')" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">↑ Import</button>' +
-    '<button onclick="openAddAttendance()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Log Attendance</button>';
+    '<button onclick="goto(\'import\')" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">↑ Import</button>' +
+    '<button onclick="openAddAttendance()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium whitespace-nowrap">+ Log time</button>';
 
   var showBranchCol = isAdmin() && getBranchContext() === 'all';
-  var html = '';
+  var html = renderCorrectionInbox();
   html += '<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">';
   html += statCard('Records Shown', list.length, 'blue');
   html += statCard('Present', totalPresent, 'emerald');
@@ -1013,7 +1089,8 @@ function renderAttendance() {
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex items-center gap-2"><div class="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 grid place-items-center text-white text-[10px] font-semibold shrink-0">' + initials(e.name) + '</div><div><div class="text-xs font-medium">' + esc(e.name) + '</div><div class="text-[10px] text-slate-500">' + esc(e.empId || '') + '</div></div></div></td>';
       if (showBranchCol) html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + esc(getBranchName(a.branchId)) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + esc(e.department || '—') + '</td>';
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (leaveRecord ? ' <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 ml-1">' + esc(leaveTypeLabel(leaveRecord.leaveType).toUpperCase()) + '</span>' : '') + '</td>';
+      var corr = openCorrectionOn(a.empId, a.date);
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (corr ? ' <button onclick="openDisputeDetail(\'' + corr.id + '\')" class="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 ml-1" title="Employee asked to correct this day">⚑ ' + esc(corr.ticketNo) + '</button>' : '') + (leaveRecord ? ' <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 ml-1">' + esc(leaveTypeLabel(leaveRecord.leaveType).toUpperCase()) + '</span>' : '') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + bioBadge(a.bioStatus) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeIn || '—') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeOut || '—') + '</td>';

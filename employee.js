@@ -78,6 +78,7 @@ function applyBranding() {
   document.querySelectorAll('[data-company]').forEach(function (el) { el.textContent = c; });
   document.querySelectorAll('[data-cur]').forEach(function (el) { el.textContent = '(' + cur$() + ')'; });
 }
+var TABS = ['home', 'timesheet', 'payslips', 'requests'];
 function showPortal() {
   document.getElementById('loginView').classList.add('hidden');
   document.getElementById('portalView').classList.remove('hidden');
@@ -88,7 +89,10 @@ function showPortal() {
   LEAVE_TYPES.forEach(function (t) { opts += '<option value="' + t.id + '">' + t.label + (t.paid ? '' : ' (unpaid)') + '</option>'; });
   document.getElementById('leaveType').innerHTML = opts;
   var hash = (location.hash || '').replace('#', '');
-  switchTab(['home', 'payslips', 'disputes', 'leave', 'cash', 'requests'].indexOf(hash) >= 0 ? hash : 'home');
+  // Old links (#disputes, #leave, #cash) still land in the right place
+  if (hash === 'disputes') hash = 'requests';
+  if (hash === 'leave' || hash === 'cash') { switchTab('requests'); if (hash === 'leave') openLeaveSheet(); else openCashSheet(); return; }
+  switchTab(TABS.indexOf(hash) >= 0 ? hash : 'home');
 }
 function switchTab(tab) {
   currentTab = tab;
@@ -102,6 +106,12 @@ function switchTab(tab) {
     b.classList.toggle('text-slate-600', !on);
     b.classList.toggle('dark:text-slate-400', !on);
   });
+  document.querySelectorAll('.btab').forEach(function (b) {
+    var on = b.getAttribute('data-tab') === tab;
+    b.classList.toggle('text-blue-600', on);
+    b.classList.toggle('dark:text-blue-400', on);
+    b.classList.toggle('text-slate-500', !on);
+  });
   document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.add('hidden'); });
   document.getElementById('tab-' + tab).classList.remove('hidden');
   renderTab();
@@ -110,19 +120,20 @@ function switchTab(tab) {
 function renderTab() {
   if (!me) return;
   if (currentTab === 'home') renderHome();
+  else if (currentTab === 'timesheet') renderTimesheet();
   else if (currentTab === 'payslips') renderPayslips();
-  else if (currentTab === 'disputes') renderMyDisputes();
-  else if (currentTab === 'cash') renderCashOutstanding();
   else if (currentTab === 'requests') renderRequests();
   refreshBadges();
+}
+function setTabBadge(name, n) {
+  document.querySelectorAll('[data-badge="' + name + '"]').forEach(function (b) { b.textContent = n; b.classList.toggle('hidden', !n); });
 }
 function refreshBadges() {
   var unread = 0;
   myDisputes().forEach(function (d) { unread += disputeUnreadFor(d, 'employee'); });
   var needsReply = myDisputes().filter(function (d) { return d.status === 'needs_info'; }).length;
-  var tb = document.getElementById('tabDisputeBadge');
-  var n = unread || needsReply;
-  tb.textContent = n; tb.classList.toggle('hidden', !n);
+  setTabBadge('requests', unread || needsReply);
+  setTabBadge('timesheet', timesheetIssues().length);
   var bell = document.getElementById('bellBadge');
   var total = unread + unseenDecisions().length;
   bell.textContent = total; bell.classList.toggle('hidden', !total);
@@ -187,6 +198,15 @@ function unseenDecisions() {
 /* =================================================================
    HOME
    ================================================================= */
+function timesheetIssues() {
+  // Days that still need the employee's attention, newest periods first
+  var out = [];
+  disputablePeriods().slice(0, 2).forEach(function (p) {
+    periodDates(p).forEach(function (ds) { var r = timesheetDay(me, ds); if (r.issue) { r.periodId = p.id; out.push(r); } });
+  });
+  return out;
+}
+
 function renderHome() {
   var ps = latestPayslip();
   var ds = myDisputes();
@@ -194,34 +214,39 @@ function renderHome() {
   var pendingLeaves = state.leaves.filter(function (l) { return l.empId === me.id && l.status === 'pending'; }).length;
   var caBalance = 0;
   state.employeeDeductions.forEach(function (d) { if (d.empId === me.id && d.active && !d.pending && d.balance > 0) caBalance += d.balance; });
+  var issues = timesheetIssues();
 
-  var h = '<div class="mb-6"><h1 class="text-2xl font-bold">Hi, ' + esc(me.name.split(' ')[0]) + ' 👋</h1><p class="text-sm text-slate-500 dark:text-slate-400 mt-1">' + esc(me.position || '') + (me.position ? ' · ' : '') + esc(getBranchName(me.branchId)) + '</p></div>';
+  var h = '<div class="mb-5"><h1 class="text-2xl font-bold">Hi, ' + esc(me.name.split(' ')[0]) + ' 👋</h1><p class="text-sm text-slate-500 dark:text-slate-400 mt-1">' + esc(me.position || '') + (me.position ? ' · ' : '') + esc(getBranchName(me.branchId)) + ' · Shift ' + esc(me.shiftIn || '') + '–' + esc(me.shiftOut || '') + '</p></div>';
 
-  // Needs-reply callout
-  var needs = ds.filter(function (d) { return d.status === 'needs_info'; });
-  needs.forEach(function (d) {
-    h += '<button onclick="openDisputeView(\'' + d.id + '\')" class="w-full text-left mb-4 flex items-center gap-3 p-4 rounded-xl border border-violet-300 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/30 hover:shadow">' +
-      '<span class="text-2xl">💬</span><div class="flex-1"><div class="text-sm font-semibold text-violet-800 dark:text-violet-200">Payroll needs more information on ' + esc(d.ticketNo) + '</div><div class="text-xs text-violet-700/80 dark:text-violet-300/80">Reply so they can finish reviewing your dispute.</div></div><span class="text-violet-700 dark:text-violet-300 text-sm font-medium">Reply →</span></button>';
+  // Things that need the employee — one click each
+  ds.filter(function (d) { return d.status === 'needs_info'; }).forEach(function (d) {
+    h += '<button onclick="openDisputeView(\'' + d.id + '\')" class="w-full text-left mb-3 flex items-center gap-3 p-4 rounded-xl border border-violet-300 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/30 hover:shadow">' +
+      '<span class="text-2xl">💬</span><div class="flex-1"><div class="text-sm font-semibold text-violet-800 dark:text-violet-200">Payroll has a question about ' + esc(d.ticketNo) + '</div><div class="text-xs text-violet-700/80 dark:text-violet-300/80">Reply so they can finish your request.</div></div><span class="text-violet-700 dark:text-violet-300 text-sm font-medium">Reply →</span></button>';
   });
+  if (issues.length) {
+    var first = issues[0];
+    h += '<button onclick="tsPeriodId=\'' + first.periodId + '\';tsFilter=\'issues\';switchTab(\'timesheet\')" class="w-full text-left mb-3 flex items-center gap-3 p-4 rounded-xl border border-orange-300 dark:border-orange-900 bg-orange-50 dark:bg-orange-950/30 hover:shadow">' +
+      '<span class="text-2xl">🕘</span><div class="flex-1"><div class="text-sm font-semibold text-orange-800 dark:text-orange-200">' + issues.length + ' day' + (issues.length > 1 ? 's' : '') + ' on your timesheet need a look</div><div class="text-xs text-orange-700/80 dark:text-orange-300/80">' + issues.slice(0, 3).map(function (r) { return weekdayOf(r.date) + ' ' + fmtDate(r.date).replace(/, \d{4}$/, '') + ' · ' + TS_KIND[r.kind].label.toLowerCase(); }).join(' · ') + (issues.length > 3 ? ' …' : '') + '</div></div><span class="text-orange-700 dark:text-orange-300 text-sm font-medium">Review →</span></button>';
+  }
 
-  h += '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">';
-  // Latest pay
+  h += '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-5">';
   h += '<div class="lg:col-span-2 rounded-2xl p-6 text-white bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-600 shadow-lg relative overflow-hidden">';
   h += '<div class="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-white/10"></div>';
   if (ps) {
-    h += '<div class="relative"><div class="flex items-center gap-2 text-xs text-white/80"><span>' + (ps.final ? 'Latest payslip' : 'Current period (preliminary)') + '</span><span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-semibold">' + esc(ps.period.label) + '</span></div>';
-    h += '<div class="text-4xl font-bold mt-2 tracking-tight">' + fmt$(ps.p.netPay) + '</div><div class="text-xs text-white/80 mt-1">Net pay · Gross ' + fmt$(ps.p.gross) + ' · Deductions ' + fmt$(ps.p.totalDed) + '</div>';
+    h += '<div class="relative"><div class="flex items-center gap-2 text-xs text-white/80"><span>' + (ps.final ? 'Latest payslip' : 'This period so far') + '</span><span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-semibold">' + esc(ps.period.label) + '</span></div>';
+    h += '<div class="text-4xl font-bold mt-2 tracking-tight">' + fmt$(ps.p.netPay) + '</div><div class="text-xs text-white/80 mt-1">Net pay · ' + ps.p.payableDays + ' paid day' + (ps.p.payableDays !== 1 ? 's' : '') + (ps.p.otHrs ? ' · ' + ps.p.otHrs + 'h OT' : '') + (ps.final ? '' : ' · updates as your time is recorded') + '</div>';
     h += '<div class="flex flex-wrap gap-2 mt-5"><button onclick="selectedPayslipId=\'' + ps.period.id + '\';switchTab(\'payslips\')" class="px-4 py-2 rounded-lg bg-white text-indigo-700 text-sm font-semibold hover:bg-indigo-50">View payslip</button>';
-    if (canDisputePeriod(ps.period)) h += '<button onclick="openNewDispute({periodId:\'' + ps.period.id + '\'})" class="px-4 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-sm font-medium">Something wrong? Report it</button>';
+    h += '<button onclick="tsPeriodId=\'' + ps.period.id + '\';tsFilter=\'all\';switchTab(\'timesheet\')" class="px-4 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-sm font-medium">Check my hours</button>';
     h += '</div></div>';
   } else h += '<div class="relative text-sm">No payslips yet.</div>';
   h += '</div>';
 
-  // Quick stats
   h += '<div class="grid grid-cols-1 gap-3">';
-  h += homeStat('Open pay disputes', openDs.length, 'violet', "switchTab('disputes')");
-  h += homeStat('Pending leave requests', pendingLeaves, 'amber', "switchTab('requests')");
+  h += homeStat('Open requests', openDs.length + pendingLeaves + state.employeeDeductions.filter(function (d) { return d.empId === me.id && d.pending; }).length, 'violet', "switchTab('requests')");
   h += homeStat('Cash advance balance', fmt$(caBalance), 'emerald', "switchTab('requests')");
+  h += '<div class="grid grid-cols-2 gap-3">' +
+    '<button onclick="openLeaveSheet()" class="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow text-left"><div class="text-lg">🌴</div><div class="text-xs font-semibold mt-1">Request leave</div></button>' +
+    '<button onclick="openCashSheet()" class="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow text-left"><div class="text-lg">💰</div><div class="text-xs font-semibold mt-1">Cash advance</div></button></div>';
   h += '</div></div>';
 
   // Updates feed
@@ -229,7 +254,7 @@ function renderHome() {
   ds.forEach(function (d) {
     (d.messages || []).forEach(function (m) {
       if (m.internal || m.from === 'employee') return;
-      feed.push({ ts: m.ts, icon: m.from === 'system' ? '⚑' : '💬', text: (m.from === 'system' ? m.text : 'Payroll replied') + ' — ' + d.ticketNo, sub: m.from === 'system' ? '' : m.text, action: "openDisputeView('" + d.id + "')", unread: m.from === 'staff' && (!d.employeeLastSeen || m.ts > d.employeeLastSeen) });
+      feed.push({ ts: m.ts, icon: m.from === 'system' ? '⚑' : '💬', text: (m.from === 'system' ? m.text : 'Payroll replied') + ' · ' + d.ticketNo, sub: m.from === 'system' ? '' : m.text, action: "openDisputeView('" + d.id + "')", unread: m.from === 'staff' && (!d.employeeLastSeen || m.ts > d.employeeLastSeen) });
     });
   });
   var seen = getSeen();
@@ -239,13 +264,13 @@ function renderHome() {
   });
   state.employeeDeductions.forEach(function (d) {
     if (d.empId !== me.id || d.source !== 'portal' || !d.decidedAt) return;
-    feed.push({ ts: d.decidedAt, icon: d.status === 'approved' ? '✅' : '✕', text: 'Cash advance of ' + fmt$(d.balance) + ' was ' + d.status, sub: d.decisionNote || '', action: "switchTab('requests')", unread: d.decidedAt > seen });
+    feed.push({ ts: d.decidedAt, icon: d.status === 'approved' ? '✅' : '✕', text: 'Cash advance of ' + fmt$(d.originalAmount || d.balance) + ' was ' + d.status, sub: d.decisionNote || '', action: "switchTab('requests')", unread: d.decidedAt > seen });
   });
   feed.sort(function (a, b) { return (b.ts || '').localeCompare(a.ts || ''); });
 
   h += '<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   h += '<div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between"><div class="font-semibold text-sm">Recent updates</div>' + (feed.some(function (f) { return f.unread; }) ? '<button onclick="markSeen();renderTab()" class="text-xs text-blue-600 dark:text-blue-400">Mark all as read</button>' : '') + '</div>';
-  if (!feed.length) h += '<div class="px-5 py-10 text-center text-sm text-slate-500">You\'re all caught up. Updates on your requests and disputes appear here.</div>';
+  if (!feed.length) h += '<div class="px-5 py-10 text-center text-sm text-slate-500">You\'re all caught up. Updates on your requests appear here.</div>';
   feed.slice(0, 8).forEach(function (f) {
     h += '<button onclick="' + f.action + '" class="w-full text-left flex gap-3 px-5 py-3 border-b border-slate-100 dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/50">' +
       '<span class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 grid place-items-center shrink-0">' + f.icon + '</span>' +
@@ -261,15 +286,321 @@ function homeStat(label, value, color, action) {
 }
 
 /* =================================================================
+   TIMESHEET
+   Every day of the period in one list. Anything wrong is fixed
+   right on the row: open it, adjust the punches, pick a reason,
+   submit. No separate forms or wizards.
+   ================================================================= */
+var tsPeriodId = null;
+var tsFilter = 'all';     // all | issues
+var tsOpen = null;        // date being fixed, or '__bulk__'
+var tsSel = {};           // selected dates for a bulk fix
+var tsForm = null;        // { mode, timeIn, timeOut, ot, reason, note, files, leaveType }
+
+function tsPeriod() {
+  var ps = myPeriods();
+  if (!tsPeriodId || !ps.some(function (p) { return p.id === tsPeriodId; })) tsPeriodId = ps.length ? ps[0].id : curPeriodId();
+  return getPeriodById(tsPeriodId);
+}
+function tsCanFix(row, period) { return canDisputePeriod(period) && row.kind !== 'upcoming' && !row.correction && !row.pendingLeave; }
+function tsSelDates() { return Object.keys(tsSel).filter(function (k) { return tsSel[k]; }).sort(); }
+
+function renderTimesheet() {
+  var period = tsPeriod();
+  var periods = myPeriods();
+  var idx = periods.map(function (p) { return p.id; }).indexOf(period.id);
+  var ps = getPayslip(me, period.id);
+  var rows = periodDates(period).map(function (ds) { return timesheetDay(me, ds); });
+  var fixable = canDisputePeriod(period);
+
+  var worked = 0, mins = 0, late = 0, ut = 0, ot = 0, absent = 0, issues = 0;
+  rows.forEach(function (r) {
+    if (r.issue) issues++;
+    if (!r.rec) return;
+    if (r.rec.dayStatus === 'present') { worked++; mins += workedMins(r.rec); late += r.rec.late || 0; ut += r.rec.ut || 0; ot += r.rec.ot || 0; }
+    if (r.rec.dayStatus === 'absent') absent++;
+  });
+
+  var h = '';
+  // Header: period stepper + pay
+  h += '<div class="flex flex-wrap items-center justify-between gap-3 mb-4">';
+  h += '<div class="flex items-center gap-2">';
+  h += '<button ' + (idx < periods.length - 1 ? 'onclick="tsGo(' + (idx + 1) + ')"' : 'disabled') + ' class="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-30" title="Earlier period">‹</button>';
+  h += '<div class="px-1"><div class="text-lg font-bold leading-tight">' + esc(period.label) + '</div><div class="text-[11px] text-slate-500">' + (ps.final ? '✓ Payroll finalized' : (period.id === curPeriodId() ? 'Current period · updates daily' : 'Not yet finalized')) + '</div></div>';
+  h += '<button ' + (idx > 0 ? 'onclick="tsGo(' + (idx - 1) + ')"' : 'disabled') + ' class="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-30" title="Later period">›</button>';
+  h += '</div>';
+  h += '<button onclick="selectedPayslipId=\'' + period.id + '\';switchTab(\'payslips\')" class="text-right"><div class="text-[11px] text-slate-500">' + (ps.final ? 'Net pay' : 'Net pay so far') + '</div><div class="text-xl font-bold text-blue-600 dark:text-blue-400">' + fmt$(ps.p.netPay) + ' <span class="text-xs font-normal">→</span></div></button>';
+  h += '</div>';
+
+  // Summary strip
+  h += '<div class="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-4">';
+  [['Days worked', worked, ''], ['Hours', (Math.round(mins / 6) / 10).toFixed(1), ''], ['Late', late + 'm', late ? 'text-amber-600' : ''], ['Undertime', ut + 'm', ut ? 'text-amber-600' : ''], ['Overtime', ot + 'h', ot ? 'text-emerald-600' : ''], ['Need a look', issues, issues ? 'text-orange-600' : '']].forEach(function (x) {
+    h += '<div class="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">' + x[0] + '</div><div class="text-lg font-bold ' + x[2] + '">' + x[1] + '</div></div>';
+  });
+  h += '</div>';
+
+  // Toolbar
+  h += '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">';
+  h += '<div class="inline-flex p-1 rounded-lg bg-slate-200/60 dark:bg-slate-800 text-xs font-medium">';
+  [['all', 'All days'], ['issues', 'Needs a look' + (issues ? ' · ' + issues : '')]].forEach(function (t) {
+    h += '<button onclick="tsFilter=\'' + t[0] + '\';renderTimesheet()" class="px-3 py-1 rounded-md ' + (tsFilter === t[0] ? 'bg-white dark:bg-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-400') + '">' + t[1] + '</button>';
+  });
+  h += '</div>';
+  h += '<div class="text-[11px] text-slate-500">' + (fixable ? 'Something wrong? Click <strong>Fix</strong> on the day. Tick several days to fix them together.' : 'The correction window for this period has closed. Talk to your branch manager.') + '</div>';
+  h += '</div>';
+
+  var list = tsFilter === 'issues' ? rows.filter(function (r) { return r.issue || r.correction || r.pendingLeave; }) : rows;
+  var sel = tsSelDates();
+
+  h += '<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
+  // Column header (desktop)
+  h += '<div class="hidden md:flex items-center gap-3 px-4 py-2 bg-slate-50 dark:bg-slate-800/60 text-[10px] uppercase tracking-wider font-semibold text-slate-500">';
+  h += '<span class="w-4"></span><span class="w-24">Day</span><span class="w-36">Status</span><span class="w-28">Clock in – out</span><span class="w-14 text-right">Hours</span><span class="w-24 text-right">Late / UT</span><span class="w-12 text-right">OT</span><span class="flex-1"></span></div>';
+
+  if (tsOpen === '__bulk__' && sel.length) h += tsEditor(period, sel);
+  if (!list.length) h += '<div class="px-5 py-10 text-center text-sm text-slate-500">' + (tsFilter === 'issues' ? 'Nothing needs your attention in this period. 🎉' : 'No days in this period.') + '</div>';
+  list.forEach(function (r) {
+    var can = tsCanFix(r, period), open = tsOpen === r.date, muted = r.kind === 'rest' || r.kind === 'upcoming';
+    var rec = r.rec;
+    h += '<div class="ts-row border-t border-slate-100 dark:border-slate-800 ' + (open ? 'is-open' : '') + (r.issue ? ' bg-orange-50/40 dark:bg-orange-950/10' : '') + '">';
+    h += '<div class="flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2.5 ' + (muted ? 'text-slate-400' : '') + '">';
+    h += can ? '<input type="checkbox" class="rounded w-4 h-4 shrink-0" ' + (tsSel[r.date] ? 'checked' : '') + ' onchange="tsToggle(\'' + r.date + '\',this.checked)" aria-label="Select ' + fmtDate(r.date) + '">' : '<span class="w-4 shrink-0"></span>';
+    h += '<div class="w-12 md:w-24 shrink-0"><div class="text-xs font-semibold">' + weekdayOf(r.date) + '</div><div class="text-[11px] text-slate-500">' + fmtDate(r.date).replace(/, \d{4}$/, '') + '</div></div>';
+    h += '<div class="w-[6.5rem] md:w-36 shrink-0 flex flex-col items-start gap-1 min-w-0">' + tsKindBadge(r.kind);
+    if (r.correction) h += '<button onclick="openDisputeView(\'' + r.correction.id + '\')" class="text-[10px] font-semibold text-violet-700 dark:text-violet-300 hover:underline">⚑ ' + (DISPUTE_STATUS[r.correction.status] || {}).label + ' · ' + esc(r.correction.ticketNo) + '</button>';
+    else if (r.pendingLeave) h += '<span class="text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">Leave request pending</span>';
+    else if (r.leave && r.kind === 'leave') h += '<span class="text-[10px] text-slate-500">' + esc(leaveTypeLabel(r.leave.leaveType)) + '</span>';
+    h += '</div>';
+    h += '<div class="flex-1 min-w-0 md:flex-none md:w-28 font-mono text-[11px] md:text-xs whitespace-nowrap">' + (rec && rec.dayStatus === 'present' ? '<span class="' + (!rec.timeIn ? 'text-orange-600 font-semibold' : '') + '">' + (rec.timeIn || '--:--') + '</span><span class="hidden sm:inline"> </span>–<span class="hidden sm:inline"> </span><span class="' + (!rec.timeOut ? 'text-orange-600 font-semibold' : '') + '">' + (rec.timeOut || '--:--') + '</span>' : '<span class="text-slate-400">—</span>') + '</div>';
+    h += '<div class="hidden md:block w-14 text-right text-xs tabular-nums">' + (rec && rec.dayStatus === 'present' ? fmtHrs(workedMins(rec)) : '') + '</div>';
+    h += '<div class="hidden md:block w-24 text-right text-xs tabular-nums">' + (rec && (rec.late || rec.ut) ? '<span class="text-amber-600">' + (rec.late || 0) + 'm / ' + (rec.ut || 0) + 'm</span>' : '') + '</div>';
+    h += '<div class="hidden md:block w-12 text-right text-xs tabular-nums">' + (rec && rec.ot ? '<span class="text-emerald-600">' + rec.ot + 'h</span>' : '') + '</div>';
+    h += '<div class="shrink-0 md:flex-1 text-right">';
+    if (can) h += '<button onclick="tsOpenFix(\'' + r.date + '\')" class="px-3 py-1.5 rounded-lg text-xs font-semibold ' + (open ? 'bg-slate-200 dark:bg-slate-700' : (r.issue ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-700')) + '">' + (open ? 'Close' : 'Fix') + '</button>';
+    h += '</div></div>';
+    if (open) h += tsEditor(period, [r.date]);
+    h += '</div>';
+  });
+  h += '</div>';
+
+  // Bulk bar
+  if (sel.length && tsOpen !== '__bulk__') {
+    h += '<div class="fixed left-1/2 -translate-x-1/2 bottom-20 sm:bottom-6 z-40 slide-up flex items-center gap-3 pl-4 pr-2 py-2 rounded-2xl bg-slate-900 text-white shadow-2xl text-sm">';
+    h += '<span><strong>' + sel.length + '</strong> day' + (sel.length > 1 ? 's' : '') + ' selected</span>';
+    h += '<button onclick="tsSel={};renderTimesheet()" class="px-2 py-1 text-xs text-slate-300 hover:text-white">Clear</button>';
+    h += '<button onclick="tsOpenBulk()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold">Fix ' + (sel.length > 1 ? 'together' : 'day') + ' →</button></div>';
+  }
+  document.getElementById('tab-timesheet').innerHTML = h;
+  if (tsOpen) tsUpdateImpact();
+}
+
+function tsGo(i) { var p = myPeriods()[i]; if (!p) return; tsPeriodId = p.id; tsOpen = null; tsSel = {}; tsForm = null; renderTimesheet(); }
+function tsToggle(ds, on) { tsSel[ds] = on; if (!tsSelDates().length && tsOpen === '__bulk__') tsOpen = null; renderTimesheet(); }
+
+function tsDefaultForm(dates) {
+  var r = timesheetDay(me, dates[0]), rec = r.rec;
+  var useRec = dates.length === 1 && rec && rec.dayStatus === 'present';
+  var reason = '';
+  if (r.kind === 'missing_punch' || r.kind === 'no_record') reason = 'forgot';
+  return {
+    mode: 'worked',
+    timeIn: useRec && rec.timeIn ? rec.timeIn : me.shiftIn,
+    timeOut: useRec && rec.timeOut ? rec.timeOut : me.shiftOut,
+    ot: useRec ? (rec.ot || 0) : 0,
+    reason: reason, note: '', files: [], leaveType: 'paid'
+  };
+}
+function tsOpenFix(ds) {
+  if (tsOpen === ds) { tsOpen = null; tsForm = null; renderTimesheet(); return; }
+  tsOpen = ds; tsForm = tsDefaultForm([ds]);
+  renderTimesheet();
+  var el = document.getElementById('tsEditor'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function tsOpenBulk() {
+  var sel = tsSelDates(); if (!sel.length) return;
+  tsOpen = '__bulk__'; tsForm = tsDefaultForm(sel);
+  renderTimesheet();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function tsClose() { tsOpen = null; tsForm = null; renderTimesheet(); }
+
+function tsEditor(period, dates) {
+  var f = tsForm;
+  var inp = 'w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
+  var title = dates.length === 1 ? weekdayOf(dates[0]) + ', ' + fmtDate(dates[0]) : dates.length + ' days: ' + dates.map(function (d) { return fmtDate(d).replace(/, \d{4}$/, ''); }).join(', ');
+  var h = '<div id="tsEditor" class="mx-3 md:mx-4 mb-3 mt-1 p-4 rounded-xl border-2 border-blue-500/40 bg-white dark:bg-slate-900 shadow-sm">';
+  h += '<div class="flex items-start justify-between gap-2 mb-3"><div><div class="text-[10px] font-bold uppercase tracking-wider text-blue-600">Fix timesheet</div><div class="text-sm font-semibold">' + esc(title) + '</div></div><button onclick="tsClose()" class="text-slate-400 hover:text-slate-600 text-lg leading-none" aria-label="Close">✕</button></div>';
+
+  // What happened?
+  h += '<div class="grid grid-cols-3 gap-1.5 mb-4 text-xs">';
+  [['worked', '🕘', 'I worked · fix my hours'], ['leave', '🌴', 'I was on leave'], ['other', '💬', 'Something else']].forEach(function (m) {
+    h += '<button onclick="tsForm.mode=\'' + m[0] + '\';renderTimesheet()" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-center ' + (f.mode === m[0] ? 'chip-on' : 'hover:border-slate-400') + '"><div>' + m[1] + '</div><div class="leading-tight mt-0.5">' + m[2] + '</div></button>';
+  });
+  h += '</div>';
+
+  if (f.mode === 'worked') {
+    h += '<div class="grid grid-cols-3 gap-2 mb-1">';
+    h += '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Clock in</label><input type="time" value="' + esc(f.timeIn) + '" oninput="tsForm.timeIn=this.value;tsUpdateImpact()" class="' + inp + '"></div>';
+    h += '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Clock out</label><input type="time" value="' + esc(f.timeOut) + '" oninput="tsForm.timeOut=this.value;tsUpdateImpact()" class="' + inp + '"></div>';
+    h += '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Overtime (hrs)</label><input type="number" min="0" max="12" step="0.5" value="' + esc(f.ot) + '" oninput="tsForm.ot=this.value;tsUpdateImpact()" class="' + inp + '"></div>';
+    h += '</div>';
+    h += '<button onclick="tsForm.timeIn=me.shiftIn;tsForm.timeOut=me.shiftOut;renderTimesheet()" class="text-[11px] text-blue-600 dark:text-blue-400 mb-3">Use my schedule (' + esc(me.shiftIn) + '–' + esc(me.shiftOut) + ')</button>';
+    h += '<div class="text-[11px] font-semibold text-slate-500 mb-1.5">Why was it wrong?</div><div class="flex flex-wrap gap-1.5 mb-3">';
+    TS_REASONS.forEach(function (r) {
+      h += '<button onclick="tsForm.reason=\'' + r.id + '\';renderTimesheet()" class="px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 text-xs ' + (f.reason === r.id ? 'chip-on' : 'hover:border-slate-400') + '">' + esc(r.label) + '</button>';
+    });
+    h += '</div>';
+  } else if (f.mode === 'leave') {
+    h += '<label class="block text-[11px] font-semibold text-slate-500 mb-1">Leave type</label><select onchange="tsForm.leaveType=this.value" class="' + inp + ' mb-3">';
+    LEAVE_TYPES.forEach(function (t) { h += '<option value="' + t.id + '"' + (f.leaveType === t.id ? ' selected' : '') + '>' + esc(t.label) + (t.paid ? '' : ' (unpaid)') + '</option>'; });
+    h += '</select><div class="text-[11px] text-slate-500 mb-3">This sends a leave request to your manager for ' + (dates.length === 1 ? 'this day' : 'these days') + '. Approved paid or sick leave counts as a paid day.</div>';
+  }
+
+  var needNote = f.mode === 'other' || (f.mode === 'worked' && f.reason === 'other');
+  h += '<textarea rows="2" oninput="tsForm.note=this.value" class="' + inp + ' mb-2" placeholder="' + (needNote ? 'Tell payroll what happened (required)' : 'Add a note for your manager (optional) — e.g. who can confirm') + '">' + esc(f.note) + '</textarea>';
+  if (f.mode !== 'leave') {
+    h += '<div class="flex flex-wrap items-center gap-2 mb-3"><label class="text-xs text-slate-600 dark:text-slate-400 cursor-pointer hover:text-blue-600">📎 Add proof (photo or PDF)<input type="file" multiple accept="image/*,application/pdf" class="hidden" onchange="tsAddFiles(this)"></label>';
+    f.files.forEach(function (x, i) { h += '<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">' + esc(x.name) + ' <button onclick="tsForm.files.splice(' + i + ',1);renderTimesheet()" class="text-red-500">✕</button></span>'; });
+    h += '</div>';
+  }
+
+  h += '<div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">';
+  h += '<div id="tsImpact" class="text-xs"></div>';
+  h += '<div class="flex gap-2"><button onclick="tsClose()" class="px-3 py-2 rounded-lg text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Cancel</button>';
+  h += '<button onclick="tsSubmit()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">' + (f.mode === 'leave' ? 'Request leave' : 'Send to manager') + '</button></div>';
+  h += '</div></div>';
+  return h;
+}
+async function tsAddFiles(input) {
+  var files = Array.prototype.slice.call(input.files || []); input.value = '';
+  for (var i = 0; i < files.length; i++) {
+    if (tsForm.files.length >= DISPUTE_MAX_FILES) { toast('Up to ' + DISPUTE_MAX_FILES + ' files.', 'amber'); break; }
+    try { tsForm.files.push(await readAttachment(files[i])); } catch (e) { toast(e.message, 'red'); }
+  }
+  renderTimesheet();
+}
+function tsDates() { return tsOpen === '__bulk__' ? tsSelDates() : (tsOpen ? [tsOpen] : []); }
+function tsCorrections() {
+  return tsDates().map(function (ds) {
+    var r = timesheetDay(me, ds), rec = r.rec;
+    return {
+      date: ds, attId: rec ? rec.id : null,
+      before: rec ? { dayStatus: rec.dayStatus, timeIn: rec.timeIn || '', timeOut: rec.timeOut || '', ot: rec.ot || 0, late: rec.late || 0, ut: rec.ut || 0 } : null,
+      after: { dayStatus: 'present', timeIn: tsForm.timeIn, timeOut: tsForm.timeOut, ot: Math.max(0, parseFloat(tsForm.ot) || 0) }
+    };
+  });
+}
+function tsImpactInfo() {
+  var period = tsPeriod(), ps = getPayslip(me, period.id);
+  var imp = correctionImpact(me, period, tsCorrections());
+  var base = ps.final ? ps.p.netPay : imp.before.netPay;
+  return { base: base, after: imp.after.netPay, diff: Math.round((imp.after.netPay - base) * 100) / 100, final: ps.final };
+}
+function tsUpdateImpact() {
+  var el = document.getElementById('tsImpact'); if (!el || !tsForm) return;
+  if (tsForm.mode !== 'worked') { el.innerHTML = ''; return; }
+  if (!tsForm.timeIn || !tsForm.timeOut || tsForm.timeOut <= tsForm.timeIn) { el.innerHTML = '<span class="text-red-600">Clock out must be after clock in.</span>'; return; }
+  var x = tsImpactInfo();
+  el.innerHTML = Math.abs(x.diff) < 0.005 ? '<span class="text-slate-500">No change to your pay.</span>'
+    : (x.diff > 0 ? '<span class="text-emerald-700 dark:text-emerald-400 font-semibold">≈ +' + fmt$(x.diff) + ' to your pay</span>' + (x.final ? '<span class="text-slate-500"> · added to a coming payroll</span>' : '')
+      : '<span class="text-amber-700 dark:text-amber-400">≈ −' + fmt$(-x.diff) + ' to your pay</span>');
+}
+
+function tsSubmit() {
+  var f = tsForm, dates = tsDates(), period = tsPeriod();
+  if (!f || !dates.length) return;
+  var note = (f.note || '').trim();
+  if (f.mode === 'leave') { tsSubmitLeave(dates, f.leaveType, note); return; }
+  if (f.mode === 'other' || f.reason === 'other') { if (note.length < 10) { toast('Please describe what happened (10+ characters).', 'amber'); return; } }
+  if (f.mode === 'worked') {
+    if (!f.reason) { toast('Pick why it was wrong.', 'amber'); return; }
+    if (!f.timeIn || !f.timeOut || f.timeOut <= f.timeIn) { toast('Clock out must be after clock in.', 'amber'); return; }
+    var corr = tsCorrections();
+    var changed = corr.filter(function (c) { var b = c.before; return !b || b.dayStatus !== 'present' || b.timeIn !== c.after.timeIn || b.timeOut !== c.after.timeOut || (b.ot || 0) !== c.after.ot; });
+    if (!changed.length) { toast('Nothing changed — adjust the times first.', 'amber'); return; }
+    var x = tsImpactInfo();
+    var ps = getPayslip(me, period.id);
+    var d = newDisputeBase(ps, 'timesheet');
+    d.lineKey = 'netPay'; d.lineKind = 'total';
+    d.lineLabel = 'Timesheet · ' + changed.map(function (c) { return fmtDate(c.date).replace(/, \d{4}$/, ''); }).join(', ');
+    d.amountShown = Math.round(x.base * 100) / 100; d.amountExpected = Math.round(x.after * 100) / 100; d.claimAmount = x.diff;
+    d.corrections = changed; d.reason = f.reason;
+    d.affectedDates = changed.map(function (c) { return c.date; });
+    d.description = tsReasonLabel(f.reason) + (note ? ' — ' + note : '');
+    d.attachments = f.files.slice();
+    if (!saveNewDispute(d)) return;
+    tsOpen = null; tsForm = null; tsSel = {};
+    toast('Sent to your manager · ' + d.ticketNo);
+    renderTab();
+    return;
+  }
+  // Something else
+  var ps2 = getPayslip(me, period.id);
+  var d2 = newDisputeBase(ps2, 'other');
+  d2.lineKey = 'netPay'; d2.lineKind = 'total'; d2.lineLabel = 'Timesheet · ' + dates.map(function (x) { return fmtDate(x).replace(/, \d{4}$/, ''); }).join(', ');
+  d2.amountShown = Math.round(ps2.p.netPay * 100) / 100;
+  d2.affectedDates = dates.slice(); d2.description = note; d2.attachments = f.files.slice();
+  if (!saveNewDispute(d2)) return;
+  tsOpen = null; tsForm = null; tsSel = {};
+  toast('Sent to payroll · ' + d2.ticketNo);
+  renderTab();
+}
+function tsSubmitLeave(dates, type, note) {
+  // One request per run of consecutive days
+  var runs = [], cur = null;
+  dates.forEach(function (ds) {
+    if (cur) { var n = new Date(cur.end + 'T00:00:00'); n.setDate(n.getDate() + 1); if (isoDate(n) === ds) { cur.end = ds; return; } }
+    cur = { start: ds, end: ds }; runs.push(cur);
+  });
+  var clash = runs.some(function (r) { return state.leaves.some(function (l) { return l.empId === me.id && (l.status === 'pending' || l.status === 'approved') && !(l.endDate < r.start || l.startDate > r.end); }); });
+  if (clash) { errorDialog('Overlapping leave', 'You already have a leave request covering one of these days.'); return; }
+  var now = new Date().toISOString();
+  runs.forEach(function (r) {
+    var days = calcLeaveDays(r.start, r.end);
+    var l = { id: uid(), branchId: me.branchId, empId: me.id, leaveType: type, startDate: r.start, endDate: r.end, days: days, reason: 'Filed from timesheet' + (note ? ' — ' + note : ''), status: 'pending', createdBy: me.id, approvedBy: null, createdAt: now, updatedAt: now };
+    state.leaves.push(l);
+    empLog('CREATE', 'Leave', l.id, me.name + ' requested ' + leaveTypeLabel(type).toLowerCase() + ' (' + days + ' day' + (days !== 1 ? 's' : '') + ') from the timesheet', { type: type, days: days });
+  });
+  saveState();
+  tsOpen = null; tsForm = null; tsSel = {};
+  toast('Leave request sent.');
+  renderTab();
+}
+
+/* Shared dispute constructor */
+function newDisputeBase(ps, category) {
+  var now = new Date().toISOString();
+  return {
+    id: uid(), ticketNo: nextDisputeTicketNo(), branchId: me.branchId, empId: me.id,
+    periodId: ps.period.id, periodLabel: ps.period.label, payslipFinal: ps.final,
+    payslipSnapshot: { gross: ps.p.gross, totalDed: ps.p.totalDed, netPay: ps.p.netPay },
+    category: category, lineKey: '', lineLabel: '', lineKind: null,
+    amountShown: null, amountExpected: null, claimAmount: null,
+    affectedDates: [], description: '', attachments: [],
+    priority: 'normal', status: 'submitted',
+    createdAt: now, updatedAt: now, dueAt: disputeDueAt(now),
+    assignedTo: null, messages: [], resolution: null, appealed: false, rating: null,
+    employeeLastSeen: now, staffLastSeen: null
+  };
+}
+function saveNewDispute(d) {
+  state.disputes.push(d);
+  if (!saveState()) { state.disputes.pop(); return false; }
+  empLog('CREATE', 'Dispute', d.id, me.name + ' filed ' + getDisputeCategory(d.category).label.toLowerCase() + ' ' + d.ticketNo + ' (' + d.periodLabel + ')', { ticket: d.ticketNo, claim: d.claimAmount });
+  return true;
+}
+
+/* =================================================================
    PAYSLIPS
    ================================================================= */
+var TIME_LINES = { basePay: 1, absentDed: 1, lateDed: 1, utDed: 1, otPay: 1 };
+
 function renderPayslips() {
   var periods = myPeriods();
   if (!selectedPayslipId || !periods.some(function (p) { return p.id === selectedPayslipId; })) {
     var lp = latestPayslip(); selectedPayslipId = lp ? lp.period.id : (periods[0] && periods[0].id);
   }
   var h = '<div class="grid grid-cols-1 lg:grid-cols-4 gap-4">';
-  // Period list
   h += '<div class="lg:col-span-1"><div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
   h += '<div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-500">Pay periods</div>';
   h += '<div class="flex lg:block overflow-x-auto no-scrollbar">';
@@ -283,8 +614,6 @@ function renderPayslips() {
       (openCount ? '<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">⚑ ' + openCount + '</span>' : '') + '</div></button>';
   });
   h += '</div></div></div>';
-
-  // Payslip
   h += '<div class="lg:col-span-3 space-y-4">';
   var ps = getPayslip(me, selectedPayslipId);
   if (ps) h += payslipCard(ps);
@@ -297,7 +626,7 @@ function payslipCard(ps) {
   var allowDispute = canDisputePeriod(period);
   var periodDisputes = state.disputes.filter(function (d) { return d.empId === me.id && d.periodId === period.id; });
   var disputedKeys = {};
-  periodDisputes.forEach(function (d) { if (disputeIsOpen(d)) disputedKeys[d.lineKey] = d; });
+  periodDisputes.forEach(function (d) { if (disputeIsOpen(d) && d.lineKey) disputedKeys[d.lineKey] = d; });
 
   var h = '<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden" id="payslipPrintable">';
   h += '<div class="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap justify-between gap-4">';
@@ -306,8 +635,8 @@ function payslipCard(ps) {
   h += '<div class="text-right"><span class="inline-block text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ' + (ps.final ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300') + '">' + (ps.final ? 'Final · ' + fmtDate(ps.finalizedAt.slice(0, 10)) : 'Preliminary') + '</span>';
   h += '<div class="text-xs text-slate-500 mt-2">Net pay</div><div class="text-3xl font-bold text-blue-600 dark:text-blue-400">' + fmt$(p.netPay) + '</div></div></div>';
 
-  if (!ps.final) h += '<div class="px-5 py-2.5 text-xs bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 border-b border-amber-100 dark:border-amber-900/50">This period is still open — figures update as your attendance is recorded and may change before payroll is finalized.</div>';
-  if (periodDisputes.some(disputeIsOpen)) h += '<div class="px-5 py-2.5 text-xs bg-violet-50 dark:bg-violet-950/20 text-violet-800 dark:text-violet-300 border-b border-violet-100 dark:border-violet-900/50">⚑ You have an open dispute on this payslip. Flagged lines are being reviewed.</div>';
+  if (!ps.final) h += '<div class="px-5 py-2.5 text-xs bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 border-b border-amber-100 dark:border-amber-900/50">This period is still open. Figures update as your time is recorded.</div>';
+  if (periodDisputes.some(disputeIsOpen)) h += '<div class="px-5 py-2.5 text-xs bg-violet-50 dark:bg-violet-950/20 text-violet-800 dark:text-violet-300 border-b border-violet-100 dark:border-violet-900/50">⚑ You have an open request on this period. <button class="underline font-semibold no-print" onclick="switchTab(\'requests\')">Track it</button></div>';
 
   var lines = payslipLines(p);
   function section(title, kinds) {
@@ -315,10 +644,15 @@ function payslipCard(ps) {
     var s = '<div class="px-5 pt-4"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">' + title + '</div>';
     rows.forEach(function (L) {
       var flagged = disputedKeys[L.key];
+      var btn = '';
+      if (allowDispute && !flagged && L.kind !== 'info') {
+        btn = TIME_LINES[L.key]
+          ? '<button onclick="tsPeriodId=\'' + period.id + '\';tsFilter=\'all\';switchTab(\'timesheet\')" class="dispute-btn no-print text-[11px] px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-700 hover:border-blue-400 transition">Check hours</button>'
+          : '<button onclick="openNewDispute({periodId:\'' + period.id + '\',lineKey:\'' + esc(L.key) + '\'})" class="dispute-btn no-print text-[11px] px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-violet-700 hover:border-violet-400 transition">Dispute</button>';
+      }
       s += '<div class="line-row flex items-center justify-between gap-2 py-2 border-b border-slate-100 dark:border-slate-800 text-sm ' + (flagged ? 'bg-violet-50 dark:bg-violet-950/30 -mx-2 px-2 rounded' : '') + '">' +
         '<span class="' + (L.kind === 'info' ? 'text-slate-500 text-xs' : '') + '">' + (flagged ? '<span class="text-violet-600" title="Under review">⚑</span> ' : '') + esc(L.label) + '</span>' +
-        '<span class="flex items-center gap-2">' +
-        (allowDispute && !flagged && L.kind !== 'info' ? '<button onclick="openNewDispute({periodId:\'' + period.id + '\',lineKey:\'' + esc(L.key) + '\'})" class="dispute-btn no-print text-[11px] px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-violet-700 hover:border-violet-400 transition">Dispute</button>' : '') +
+        '<span class="flex items-center gap-2">' + btn +
         (flagged ? '<button onclick="openDisputeView(\'' + flagged.id + '\')" class="no-print text-[11px] text-violet-700 dark:text-violet-300 underline">' + esc(flagged.ticketNo) + '</button>' : '') +
         '<span class="tabular-nums ' + (L.kind === 'deduction' ? 'text-red-600' : (L.kind === 'earning' ? 'text-emerald-700 dark:text-emerald-400' : '')) + '">' + (L.kind === 'deduction' ? '− ' : '') + fmt$(L.amount) + '</span></span></div>';
     });
@@ -331,34 +665,10 @@ function payslipCard(ps) {
   h += '<div><div class="text-[11px] text-slate-500">Net pay</div><div class="font-bold text-blue-600 dark:text-blue-400">' + fmt$(p.netPay) + '</div></div></div>';
 
   h += '<div class="no-print px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800">';
-  h += '<div class="text-xs text-slate-500">' + (allowDispute ? 'You can raise a concern about this payslip until <strong>' + fmtDate(disputeDeadline(period).toISOString().slice(0, 10)) + '</strong>. Hover any line and click <em>Dispute</em>.' : 'The dispute window for this period has closed. Contact your branch manager directly.') + '</div>';
+  h += '<div class="text-xs text-slate-500 max-w-md">' + (allowDispute ? 'Days, hours, late and overtime come from your <button class="text-blue-600 dark:text-blue-400 underline" onclick="tsPeriodId=\'' + period.id + '\';switchTab(\'timesheet\')">timesheet</button>; fix them there. For anything else, click <em>Dispute</em> on the line (open until ' + fmtDate(disputeDeadline(period).toISOString().slice(0, 10)) + ').' : 'The dispute window for this period has closed. Contact your branch manager directly.') + '</div>';
   h += '<div class="flex gap-2"><button onclick="printMyPayslip()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">🖨 Print / PDF</button>';
   if (allowDispute) h += '<button onclick="openNewDispute({periodId:\'' + period.id + '\'})" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold">⚑ Report a problem</button>';
   h += '</div></div></div>';
-
-  // Time records — employees verify their own attendance
-  var att = empAttendanceInPeriod(me.id, period).sort(function (a, b) { return a.date.localeCompare(b.date); });
-  h += '<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
-  h += '<div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">Your time records</div><div class="text-xs text-slate-500 mt-0.5">This is what your pay is calculated from. Missing a day or wrong time? Report it from the row.</div></div>';
-  if (!att.length) {
-    h += '<div class="px-5 py-8 text-center text-sm text-slate-500">No time records for this period yet.' + (allowDispute ? ' <button onclick="openNewDispute({periodId:\'' + period.id + '\',category:\'attendance\'})" class="text-violet-700 dark:text-violet-300 underline">Report missing days</button>' : '') + '</div>';
-  } else {
-    h += '<div class="overflow-x-auto"><table class="w-full min-w-[620px] text-sm"><thead class="bg-slate-50 dark:bg-slate-800/60 text-[11px] uppercase tracking-wider text-slate-500"><tr><th class="px-4 py-2 text-left">Date</th><th class="px-4 py-2 text-left">Status</th><th class="px-4 py-2 text-left">In</th><th class="px-4 py-2 text-left">Out</th><th class="px-4 py-2 text-right">Late</th><th class="px-4 py-2 text-right">Undertime</th><th class="px-4 py-2 text-right">OT</th><th class="px-4 py-2"></th></tr></thead><tbody>';
-    att.forEach(function (a) {
-      var cat = a.dayStatus === 'absent' ? 'absence' : (a.late || a.ut ? 'late_ut' : 'attendance');
-      var sc = { present: 'emerald', absent: 'red', leave: 'violet', holiday: 'blue' }[a.dayStatus] || 'slate';
-      h += '<tr class="line-row border-b border-slate-100 dark:border-slate-800">' +
-        '<td class="px-4 py-2 font-mono text-xs">' + fmtDate(a.date) + '</td>' +
-        '<td class="px-4 py-2"><span class="text-[10px] px-2 py-0.5 rounded-full bg-' + sc + '-100 dark:bg-' + sc + '-950/40 text-' + sc + '-700 dark:text-' + sc + '-300">' + esc(a.dayStatus) + '</span></td>' +
-        '<td class="px-4 py-2 font-mono text-xs">' + (a.timeIn || '—') + '</td><td class="px-4 py-2 font-mono text-xs">' + (a.timeOut || '—') + '</td>' +
-        '<td class="px-4 py-2 text-right text-xs ' + (a.late ? 'text-amber-600' : 'text-slate-400') + '">' + (a.late || 0) + 'm</td>' +
-        '<td class="px-4 py-2 text-right text-xs ' + (a.ut ? 'text-amber-600' : 'text-slate-400') + '">' + (a.ut || 0) + 'm</td>' +
-        '<td class="px-4 py-2 text-right text-xs ' + (a.ot ? 'text-emerald-600' : 'text-slate-400') + '">' + (a.ot || 0) + 'h</td>' +
-        '<td class="px-4 py-2 text-right">' + (allowDispute ? '<button onclick="openNewDispute({periodId:\'' + period.id + '\',category:\'' + cat + '\',dates:[\'' + a.date + '\']})" class="dispute-btn text-[11px] px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-violet-700 hover:border-violet-400">Report issue</button>' : '') + '</td></tr>';
-    });
-    h += '</tbody></table></div>';
-  }
-  h += '</div>';
   return h;
 }
 
@@ -373,184 +683,86 @@ function printMyPayslip() {
 }
 
 /* =================================================================
-   NEW DISPUTE WIZARD
+   PAY DISPUTE — one screen (for things the timesheet can't fix:
+   government contributions, loans, rate, holiday pay…)
    ================================================================= */
-var nd = null; // wizard state
+var nd = null;
 
 function openNewDispute(preset) {
   preset = preset || {};
   var periods = disputablePeriods();
   if (!periods.length) { errorDialog('Nothing to dispute', 'There are no payslips within the dispute window.'); return; }
-  nd = {
-    step: 1,
-    periodId: preset.periodId && periods.some(function (p) { return p.id === preset.periodId; }) ? preset.periodId : periods[0].id,
-    category: preset.category || '',
-    lineKey: preset.lineKey || '',
-    expected: '',
-    notSure: false,
-    dates: preset.dates ? preset.dates.slice() : [],
-    description: '',
-    files: [],
-    urgent: false,
-    confirm: false
-  };
-  if (nd.lineKey && !nd.category) nd.category = guessCategory(nd.lineKey);
-  if (nd.category && !nd.lineKey) nd.lineKey = suggestedLine(nd.category);
-  if (preset.lineKey || preset.category) nd.step = 2;
-  renderWizard();
+  var pid = preset.periodId && periods.some(function (p) { return p.id === preset.periodId; }) ? preset.periodId : periods[0].id;
+  nd = { periodId: pid, lineKey: preset.lineKey && !TIME_LINES[preset.lineKey] ? preset.lineKey : '', expected: '', description: '', files: [], urgent: false };
+  renderDisputeForm();
   openPortalModal('modalNewDispute');
-}
-function guessCategory(key) {
-  for (var i = 0; i < DISPUTE_CATEGORIES.length; i++) {
-    var c = DISPUTE_CATEGORIES[i];
-    for (var j = 0; j < c.lines.length; j++) if (key === c.lines[j] || (c.lines[j].slice(-1) === ':' && key.indexOf(c.lines[j]) === 0)) return c.id;
-  }
-  return key === 'netPay' ? 'other' : 'other';
-}
-function suggestedLine(catId) {
-  var c = getDisputeCategory(catId);
-  var ps = getPayslip(me, nd.periodId); if (!ps) return '';
-  var lines = payslipLines(ps.p);
-  for (var j = 0; j < c.lines.length; j++) {
-    for (var i = 0; i < lines.length; i++) {
-      if (lines[i].key === c.lines[j] || (c.lines[j].slice(-1) === ':' && lines[i].key.indexOf(c.lines[j]) === 0)) return lines[i].key;
-    }
-  }
-  return 'netPay';
+  setTimeout(function () { var t = document.getElementById(nd.lineKey ? 'ndExpected' : 'ndDesc'); if (t) t.focus(); }, 180);
 }
 function ndPayslip() { return getPayslip(me, nd.periodId); }
-function ndLine() { var ps = ndPayslip(); return ps ? findLine(ps.p, nd.lineKey) : null; }
+function ndLine() { var ps = ndPayslip(); return ps && nd.lineKey ? findLine(ps.p, nd.lineKey) : null; }
+function ndCategory() {
+  var k = nd.lineKey;
+  if (!k || k === 'netPay') return 'other';
+  if (k === 'basePay') return 'rate';
+  if (k === 'holidayPay') return 'holiday';
+  if (k === 'paidLeave') return 'leave';
+  if (k === 'sssDed' || k === 'philHealthDed' || k === 'pagIbigDed') return 'govt';
+  if (k.indexOf('ded:') === 0) return 'loan';
+  return 'other';
+}
 function ndClaim() {
-  var L = ndLine(); if (!L || nd.notSure || nd.expected === '') return null;
+  var L = ndLine(); if (!L || nd.expected === '' || isNaN(parseFloat(nd.expected))) return null;
   return disputeClaimAmount(L.kind, L.amount, parseFloat(nd.expected));
 }
 
-var PLACEHOLDERS = {
-  attendance: 'e.g. I worked on Mar 3 and Mar 4 but they are not on my time records. I forgot to clock in on Mar 3; my supervisor (Mr. Cruz) can confirm.',
-  absence: 'e.g. I was marked absent on Mar 5 but I was sent to the Makati branch for inventory that day.',
-  late_ut: 'e.g. I arrived at 8:00 but the biometric was down until 8:40. Other staff had the same problem.',
-  overtime: 'e.g. I rendered 3 hours OT on Mar 7 (approved by Ms. Reyes) but it shows 0 hours.',
-  holiday: 'e.g. I worked on the regular holiday (Apr 9) but was not paid holiday premium.',
-  leave: 'e.g. My sick leave on Mar 10 was approved but it was not credited.',
-  govt: 'e.g. SSS deduction is higher than my contribution bracket.',
-  loan: 'e.g. My cash advance was fully paid last cutoff but it is still being deducted.',
-  rate: 'e.g. My daily rate was increased to ₱650 effective Mar 1 but I am still paid ₱620.',
-  other: 'Describe what looks wrong and what you expected instead.'
-};
-
-function renderWizard() {
-  var stepsLbl = ['What\'s wrong', 'Details', 'Review'];
-  document.getElementById('ndSteps').innerHTML = stepsLbl.map(function (s, i) {
-    return '<span class="' + (i + 1 === nd.step ? 'text-blue-600 dark:text-blue-400 font-semibold' : (i + 1 < nd.step ? 'text-slate-700 dark:text-slate-300' : '')) + '">' + (i + 1 < nd.step ? '✓ ' : (i + 1) + '. ') + s + '</span>';
-  }).join(' <span class="text-slate-300">›</span> ');
-  var b = '', f = '';
+function renderDisputeForm() {
   var inp = 'w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
+  var ps = ndPayslip();
+  var b = '';
+  b += '<label class="block text-xs font-semibold mb-1.5">Payslip</label><select onchange="nd.periodId=this.value;nd.lineKey=\'\';renderDisputeForm()" class="' + inp + ' mb-4">';
+  disputablePeriods().forEach(function (p) { var s = getPayslip(me, p.id); b += '<option value="' + p.id + '"' + (p.id === nd.periodId ? ' selected' : '') + '>' + esc(p.label) + ' — ' + fmt$(s.p.netPay) + (s.final ? '' : ' (preliminary)') + '</option>'; });
+  b += '</select>';
 
-  if (nd.step === 1) {
-    b += '<label class="block text-xs font-semibold mb-1.5">Which payslip?</label><select onchange="nd.periodId=this.value;nd.lineKey=nd.category?suggestedLine(nd.category):\'\'" class="' + inp + ' mb-5">';
-    disputablePeriods().forEach(function (p) { var s = getPayslip(me, p.id); b += '<option value="' + p.id + '"' + (p.id === nd.periodId ? ' selected' : '') + '>' + esc(p.label) + ' — ' + fmt$(s.p.netPay) + (s.final ? '' : ' (preliminary)') + '</option>'; });
-    b += '</select>';
-    b += '<div class="text-xs font-semibold mb-2">What seems to be wrong?</div><div class="grid grid-cols-2 sm:grid-cols-2 gap-2">';
-    DISPUTE_CATEGORIES.forEach(function (c) {
-      var on = nd.category === c.id;
-      b += '<button type="button" onclick="nd.category=\'' + c.id + '\';nd.lineKey=suggestedLine(\'' + c.id + '\');renderWizard()" class="flex items-center gap-2.5 text-left p-3 rounded-xl border text-sm transition ' + (on ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 ring-2 ring-blue-600/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400') + '"><span class="text-lg w-6 text-center">' + c.icon + '</span><span class="' + (on ? 'font-semibold' : '') + '">' + esc(c.label) + '</span></button>';
-    });
-    b += '</div>';
-    f = '<button onclick="closePortalModal(\'modalNewDispute\')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">Cancel</button>' +
-      '<button onclick="ndNext()" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium disabled:opacity-50"' + (nd.category ? '' : ' disabled') + '>Continue →</button>';
+  b += '<div class="text-xs font-semibold mb-1.5">Which line looks wrong?</div><div class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 mb-2 max-h-60 overflow-y-auto">';
+  payslipLines(ps.p).forEach(function (L) {
+    if (L.kind === 'info' || TIME_LINES[L.key]) return;
+    var on = nd.lineKey === L.key;
+    b += '<button type="button" onclick="nd.lineKey=\'' + esc(L.key) + '\';renderDisputeForm()" class="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm text-left ' + (on ? 'bg-blue-50 dark:bg-blue-950/40 font-semibold' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60') + '"><span class="flex items-center gap-2"><span class="w-4 h-4 rounded-full border-2 ' + (on ? 'border-blue-600 bg-blue-600 shadow-[inset_0_0_0_2px_white]' : 'border-slate-300') + '"></span>' + esc(L.label) + '</span><span class="tabular-nums ' + (L.kind === 'deduction' ? 'text-red-600' : '') + '">' + (L.kind === 'deduction' ? '− ' : '') + fmt$(L.amount) + '</span></button>';
+  });
+  b += '</div>';
+  b += '<div class="text-[11px] text-slate-500 mb-4">Days, hours, absences, late or overtime wrong? <button class="text-blue-600 dark:text-blue-400 underline" onclick="closePortalModal(\'modalNewDispute\');tsPeriodId=nd.periodId;switchTab(\'timesheet\')">Fix it on your timesheet</button>. It is faster and updates your pay automatically once approved.</div>';
+
+  var L = ndLine();
+  if (L && L.kind !== 'total') {
+    b += '<div class="grid grid-cols-2 gap-3 mb-1"><div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60"><div class="text-[11px] text-slate-500">On your payslip</div><div class="text-lg font-semibold">' + (L.kind === 'deduction' ? '− ' : '') + fmt$(L.amount) + '</div></div>';
+    b += '<div><label class="block text-[11px] text-slate-500 mb-1">What it should be (' + cur$() + ') · optional</label><input id="ndExpected" type="number" step="0.01" min="0" value="' + esc(nd.expected) + '" oninput="nd.expected=this.value;ndUpdateClaim()" class="' + inp + '" placeholder="Leave blank if not sure"></div></div>';
+    b += '<div id="ndClaim" class="mb-4"></div>';
   }
 
-  else if (nd.step === 2) {
-    var ps = ndPayslip(), L = ndLine();
-    var cat = getDisputeCategory(nd.category);
-    b += '<div class="flex items-center justify-between mb-4 text-xs"><span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800">' + cat.icon + ' ' + esc(cat.label) + ' · ' + esc(ps.period.label) + '</span><button onclick="nd.step=1;renderWizard()" class="text-blue-600 dark:text-blue-400">Change</button></div>';
-    b += '<label class="block text-xs font-semibold mb-1.5">Which line on your payslip?</label><select onchange="nd.lineKey=this.value;renderWizard()" class="' + inp + '">';
-    payslipLines(ps.p).forEach(function (x) { b += '<option value="' + esc(x.key) + '"' + (x.key === nd.lineKey ? ' selected' : '') + '>' + esc(x.label) + ' — ' + (x.kind === 'deduction' ? '−' : '') + fmt$(x.amount) + '</option>'; });
-    b += '</select>';
-
-    b += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">';
-    b += '<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60"><div class="text-[11px] text-slate-500">Amount on your payslip</div><div class="text-lg font-semibold">' + (L ? (L.kind === 'deduction' ? '− ' : '') + fmt$(L.amount) : '—') + '</div></div>';
-    b += '<div><label class="block text-[11px] text-slate-500 mb-1">What it should be (' + cur$() + ')</label><input id="ndExpected" type="number" step="0.01" min="0" value="' + esc(nd.expected) + '" ' + (nd.notSure ? 'disabled' : '') + ' oninput="nd.expected=this.value;ndUpdateClaim()" class="' + inp + ' disabled:opacity-50" placeholder="0.00">';
-    b += '<label class="flex items-center gap-1.5 text-xs text-slate-500 mt-1.5 cursor-pointer"><input type="checkbox" ' + (nd.notSure ? 'checked' : '') + ' onchange="nd.notSure=this.checked;renderWizard()" class="rounded"> I\'m not sure of the exact amount</label></div>';
-    b += '</div><div id="ndClaim" class="mt-2"></div>';
-
-    // Affected dates
-    b += '<div class="mt-5"><label class="block text-xs font-semibold mb-1.5">Which dates are affected? <span class="font-normal text-slate-500">(optional, helps a lot)</span></label>';
-    b += '<div class="flex flex-wrap items-center gap-2">';
-    nd.dates.forEach(function (d, i) { b += '<span class="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-mono">' + fmtDate(d) + '<button onclick="nd.dates.splice(' + i + ',1);renderWizard()" class="ml-1 hover:text-red-600">✕</button></span>'; });
-    b += '<input type="date" min="' + ps.period.start + '" max="' + ps.period.end + '" onchange="if(this.value&&nd.dates.indexOf(this.value)<0){nd.dates.push(this.value);nd.dates.sort();renderWizard()}" class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">';
-    b += '</div></div>';
-
-    b += '<div class="mt-5"><label class="block text-xs font-semibold mb-1.5">Explain what happened *</label><textarea id="ndDesc" rows="4" oninput="nd.description=this.value;ndValidate()" class="' + inp + '" placeholder="' + esc(PLACEHOLDERS[nd.category] || PLACEHOLDERS.other) + '">' + esc(nd.description) + '</textarea>';
-    b += '<div class="flex justify-between text-[11px] text-slate-500 mt-1"><span>Mention who can confirm (supervisor, coworker) if possible.</span><span id="ndCount">' + nd.description.trim().length + ' / 20 min</span></div></div>';
-
-    b += '<div class="mt-5"><label class="block text-xs font-semibold mb-1.5">Supporting proof <span class="font-normal text-slate-500">(photos of logbook, OT slip, approved leave form… up to ' + DISPUTE_MAX_FILES + ')</span></label>';
-    b += '<label id="ndDrop" class="flex flex-col items-center justify-center gap-1 p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-500 cursor-pointer hover:border-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20"><span class="text-xl">📎</span><span>Click or drop images / PDF here</span><input type="file" multiple accept="image/*,application/pdf" class="hidden" onchange="ndAddFiles(this.files);this.value=\'\'"></label>';
-    b += attachmentChips(nd.files).replace(/<a /g, '<span ').replace(/<\/a>/g, '</span>');
-    if (nd.files.length) b += '<button onclick="nd.files=[];renderWizard()" class="text-[11px] text-red-600 mt-1">Remove all files</button>';
-    b += '</div>';
-
-    b += '<label class="flex items-start gap-2 mt-5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer"><input type="checkbox" ' + (nd.urgent ? 'checked' : '') + ' onchange="nd.urgent=this.checked" class="rounded mt-0.5"><span class="text-xs"><span class="font-semibold">Mark as urgent</span><br><span class="text-slate-500">Only if the shortfall means you can\'t cover essentials (rent, food, medicine) before next payday.</span></span></label>';
-
-    f = '<button onclick="nd.step=1;renderWizard()" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">← Back</button>' +
-      '<button id="ndNextBtn" onclick="ndNext()" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium disabled:opacity-50">Review →</button>';
-  }
-
-  else if (nd.step === 3) {
-    var ps3 = ndPayslip(), L3 = ndLine(), claim = ndClaim(), cat3 = getDisputeCategory(nd.category);
-    var dup = state.disputes.filter(function (d) { return d.empId === me.id && d.periodId === nd.periodId && d.lineKey === nd.lineKey && disputeIsOpen(d); })[0];
-    if (dup) b += '<div class="mb-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-300">You already have an open dispute on this line (<button class="underline font-semibold" onclick="closePortalModal(\'modalNewDispute\');openDisputeView(\'' + dup.id + '\')">' + esc(dup.ticketNo) + '</button>). Add details there instead of filing a new one, unless this is a different problem.</div>';
-    b += '<div class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-200 dark:divide-slate-700 text-sm">';
-    b += reviewRow('Payslip', esc(ps3.period.label) + (ps3.final ? '' : ' <span class="text-[10px] text-amber-600">(preliminary)</span>'));
-    b += reviewRow('Issue', cat3.icon + ' ' + esc(cat3.label));
-    b += reviewRow('Line item', esc(L3 ? L3.label : '—') + ' · ' + (L3 ? fmt$(L3.amount) : ''));
-    b += reviewRow('You expect', nd.notSure || nd.expected === '' ? '<span class="text-slate-500">Not sure — payroll will calculate</span>' : fmt$(parseFloat(nd.expected)));
-    if (claim !== null) b += reviewRow('Difference', '<span class="font-semibold ' + (claim > 0 ? 'text-emerald-600' : 'text-slate-700') + '">' + (claim > 0 ? 'You may be owed ' + fmt$(claim) : (claim < 0 ? 'You may have been overpaid ' + fmt$(-claim) : 'No difference')) + '</span>');
-    if (nd.dates.length) b += reviewRow('Dates', nd.dates.map(fmtDate).join(', '));
-    b += reviewRow('Explanation', '<span class="whitespace-pre-wrap">' + esc(nd.description.trim()) + '</span>');
-    b += reviewRow('Attachments', nd.files.length ? nd.files.map(function (x) { return esc(x.name); }).join(', ') : '<span class="text-slate-500">None</span>');
-    if (nd.urgent) b += reviewRow('Priority', '<span class="text-red-600 font-semibold">Urgent</span>');
-    b += '</div>';
-    var due = addBusinessDays(new Date(), parseInt(state.settings.disputeSlaDays, 10) || 5);
-    b += '<div class="mt-4 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 text-xs text-blue-800 dark:text-blue-300">⏱ Payroll aims to respond within <strong>' + (state.settings.disputeSlaDays || 5) + ' business days</strong> (by ' + due.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' }) + '). You\'ll see every update here and can chat with them on the dispute. If approved, the correction is credited on a coming payroll.</div>';
-    b += '<label class="flex items-start gap-2 mt-4 text-xs cursor-pointer"><input type="checkbox" ' + (nd.confirm ? 'checked' : '') + ' onchange="nd.confirm=this.checked;document.getElementById(\'ndSubmit\').disabled=!this.checked" class="rounded mt-0.5"><span>I confirm this information is true and accurate to the best of my knowledge.</span></label>';
-    f = '<button onclick="nd.step=2;renderWizard()" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">← Edit</button>' +
-      '<button id="ndSubmit" onclick="submitDispute()" ' + (nd.confirm ? '' : 'disabled') + ' class="px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-50">Submit dispute</button>';
-  }
-
-  else if (nd.step === 4) {
-    var dn = state.disputes.filter(function (d) { return d.id === nd.createdId; })[0];
-    b += '<div class="text-center py-6"><div class="w-16 h-16 mx-auto rounded-full bg-emerald-100 dark:bg-emerald-950/40 grid place-items-center text-3xl mb-4">✓</div>';
-    b += '<div class="text-lg font-bold">Dispute submitted</div><div class="text-sm text-slate-500 mt-1">Your reference number is</div>';
-    b += '<div class="inline-block mt-2 px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono text-lg font-bold tracking-wide">' + esc(dn ? dn.ticketNo : '') + '</div>';
-    b += '<div class="text-xs text-slate-500 mt-4 max-w-sm mx-auto">Expect a response by <strong>' + (dn ? fmtDateTime(dn.dueAt) : '') + '</strong>. We\'ll show updates on your Home page and in Pay Disputes.</div></div>';
-    f = '<button onclick="closePortalModal(\'modalNewDispute\')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">Close</button>' +
-      '<button onclick="closePortalModal(\'modalNewDispute\');openDisputeView(\'' + (dn ? dn.id : '') + '\')" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium">View dispute</button>';
-  }
+  b += '<label class="block text-xs font-semibold mb-1.5">What happened? *</label><textarea id="ndDesc" rows="3" oninput="nd.description=this.value;ndValidate()" class="' + inp + '" placeholder="e.g. SSS deduction is higher than my bracket; my rate went up to ₱650 on Mar 1.">' + esc(nd.description) + '</textarea>';
+  b += '<div class="flex justify-between text-[11px] text-slate-500 mt-1 mb-3"><label class="cursor-pointer hover:text-blue-600">📎 Add proof<input type="file" multiple accept="image/*,application/pdf" class="hidden" onchange="ndAddFiles(this.files);this.value=\'\'"></label><span id="ndCount"></span></div>';
+  if (nd.files.length) b += '<div class="flex flex-wrap gap-1.5 mb-3">' + nd.files.map(function (x, i) { return '<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">' + esc(x.name) + ' <button onclick="nd.files.splice(' + i + ',1);renderDisputeForm()" class="text-red-500">✕</button></span>'; }).join('') + '</div>';
+  b += '<label class="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" ' + (nd.urgent ? 'checked' : '') + ' onchange="nd.urgent=this.checked" class="rounded"><span><strong>Urgent</strong> <span class="text-slate-500">— the shortfall means I can\'t cover essentials before next payday</span></span></label>';
 
   document.getElementById('ndBody').innerHTML = b;
-  document.getElementById('ndFooter').innerHTML = f;
-  if (nd.step === 2) { ndUpdateClaim(); ndValidate(); ndBindDrop(); }
+  document.getElementById('ndFooter').innerHTML =
+    '<div class="text-[11px] text-slate-500 self-center">Reply expected within ' + (state.settings.disputeSlaDays || 5) + ' business days</div>' +
+    '<div class="flex gap-2"><button onclick="closePortalModal(\'modalNewDispute\')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm">Cancel</button>' +
+    '<button id="ndSubmit" onclick="submitDispute()" class="px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-50">Submit</button></div>';
+  ndUpdateClaim(); ndValidate();
 }
-function reviewRow(k, v) { return '<div class="flex gap-4 px-4 py-2.5"><div class="w-28 shrink-0 text-xs text-slate-500 pt-0.5">' + k + '</div><div class="flex-1 min-w-0">' + v + '</div></div>'; }
 function ndUpdateClaim() {
   var el = document.getElementById('ndClaim'); if (!el) return;
   var c = ndClaim();
   if (c === null) { el.innerHTML = ''; return; }
-  el.innerHTML = c > 0 ? '<div class="text-xs px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300">You may be owed <strong>' + fmt$(c) + '</strong>.</div>'
-    : (c < 0 ? '<div class="text-xs px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300">That would mean you were overpaid by ' + fmt$(-c) + '. Double-check the amount — reporting an overpayment is fine too.</div>'
-    : '<div class="text-xs text-slate-500">That matches what\'s on your payslip.</div>');
+  el.innerHTML = c > 0 ? '<div class="text-xs mt-2 px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300">You may be owed <strong>' + fmt$(c) + '</strong>.</div>'
+    : (c < 0 ? '<div class="text-xs mt-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300">That would mean an overpayment of ' + fmt$(-c) + '. Reporting that is fine too.</div>'
+    : '<div class="text-xs mt-2 text-slate-500">That matches your payslip.</div>');
 }
 function ndValidate() {
   var n = nd.description.trim().length;
-  var cnt = document.getElementById('ndCount'); if (cnt) { cnt.textContent = n + ' / 20 min'; cnt.className = n >= 20 ? 'text-emerald-600' : ''; }
-  var btn = document.getElementById('ndNextBtn'); if (btn) btn.disabled = n < 20;
-}
-function ndBindDrop() {
-  var z = document.getElementById('ndDrop'); if (!z) return;
-  z.addEventListener('dragover', function (e) { e.preventDefault(); z.classList.add('border-blue-500'); });
-  z.addEventListener('dragleave', function () { z.classList.remove('border-blue-500'); });
-  z.addEventListener('drop', function (e) { e.preventDefault(); ndAddFiles(e.dataTransfer.files); });
+  var cnt = document.getElementById('ndCount'); if (cnt) { cnt.textContent = n < 10 ? (10 - n) + ' more characters' : '✓'; cnt.className = n >= 10 ? 'text-emerald-600' : ''; }
+  var btn = document.getElementById('ndSubmit'); if (btn) btn.disabled = n < 10 || !nd.lineKey;
 }
 async function ndAddFiles(fileList) {
   var files = Array.prototype.slice.call(fileList || []);
@@ -558,86 +770,42 @@ async function ndAddFiles(fileList) {
     if (nd.files.length >= DISPUTE_MAX_FILES) { toast('Up to ' + DISPUTE_MAX_FILES + ' files.', 'amber'); break; }
     try { nd.files.push(await readAttachment(files[i])); } catch (e) { toast(e.message, 'red'); }
   }
-  renderWizard();
+  renderDisputeForm();
 }
-function ndNext() {
-  if (nd.step === 1 && !nd.category) return;
-  if (nd.step === 2) {
-    if (nd.description.trim().length < 20) { toast('Please explain what happened (at least 20 characters).', 'amber'); return; }
-    if (!nd.notSure && nd.expected !== '' && isNaN(parseFloat(nd.expected))) { toast('Enter a valid amount.', 'amber'); return; }
-  }
-  nd.step++;
-  renderWizard();
-}
-
 function submitDispute() {
-  if (!nd.confirm) return;
+  if (!nd.lineKey) { toast('Pick the line that looks wrong.', 'amber'); return; }
+  if (nd.description.trim().length < 10) { toast('Tell payroll what happened (10+ characters).', 'amber'); return; }
   var ps = ndPayslip(), L = ndLine();
-  var now = new Date().toISOString();
-  var expected = (nd.notSure || nd.expected === '') ? null : Math.round(parseFloat(nd.expected) * 100) / 100;
-  var d = {
-    id: uid(), ticketNo: nextDisputeTicketNo(), branchId: me.branchId, empId: me.id,
-    periodId: ps.period.id, periodLabel: ps.period.label, payslipFinal: ps.final,
-    payslipSnapshot: { gross: ps.p.gross, totalDed: ps.p.totalDed, netPay: ps.p.netPay },
-    category: nd.category, lineKey: nd.lineKey, lineLabel: L ? L.label : '', lineKind: L ? L.kind : null,
-    amountShown: L ? Math.round(L.amount * 100) / 100 : null, amountExpected: expected,
-    claimAmount: expected === null ? null : disputeClaimAmount(L ? L.kind : 'earning', L ? L.amount : 0, expected),
-    affectedDates: nd.dates.slice(), description: nd.description.trim(), attachments: nd.files.slice(),
-    priority: nd.urgent ? 'urgent' : 'normal', status: 'submitted',
-    createdAt: now, updatedAt: now, dueAt: disputeDueAt(now),
-    assignedTo: null, messages: [], resolution: null, appealed: false, rating: null,
-    employeeLastSeen: now, staffLastSeen: null
-  };
-  state.disputes.push(d);
-  if (!saveState()) { state.disputes.pop(); return; }
-  empLog('CREATE', 'Dispute', d.id, me.name + ' filed pay dispute ' + d.ticketNo + ' (' + getDisputeCategory(d.category).label + ', ' + d.periodLabel + ')', { ticket: d.ticketNo, claim: d.claimAmount });
-  nd.createdId = d.id;
-  nd.step = 4;
-  renderWizard();
+  var dup = state.disputes.filter(function (x) { return x.empId === me.id && x.periodId === nd.periodId && x.lineKey === nd.lineKey && disputeIsOpen(x); })[0];
+  if (dup) { closePortalModal('modalNewDispute'); toast('You already have an open request on this line — add details there.', 'amber'); openDisputeView(dup.id); return; }
+  var expected = nd.expected === '' || isNaN(parseFloat(nd.expected)) ? null : Math.round(parseFloat(nd.expected) * 100) / 100;
+  var d = newDisputeBase(ps, ndCategory());
+  d.lineKey = nd.lineKey; d.lineLabel = L ? L.label : ''; d.lineKind = L ? L.kind : null;
+  d.amountShown = L ? Math.round(L.amount * 100) / 100 : null; d.amountExpected = expected;
+  d.claimAmount = expected === null ? null : disputeClaimAmount(L ? L.kind : 'earning', L ? L.amount : 0, expected);
+  d.description = nd.description.trim(); d.attachments = nd.files.slice();
+  d.priority = nd.urgent ? 'urgent' : 'normal';
+  if (!saveNewDispute(d)) return;
+  closePortalModal('modalNewDispute');
+  toast('Submitted · ' + d.ticketNo);
   renderTab();
+  setTimeout(function () { openDisputeView(d.id); }, 170);
 }
 
 /* =================================================================
    MY DISPUTES
    ================================================================= */
-function renderMyDisputes() {
-  var ds = myDisputes();
-  var h = '<div class="flex flex-wrap items-end justify-between gap-3 mb-5"><div><h2 class="text-xl font-bold">Pay disputes</h2><p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Something on your payslip doesn\'t look right? Tell payroll and track it here.</p></div>';
-  h += '<button onclick="openNewDispute()" class="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold shadow-sm">⚑ New dispute</button></div>';
-
-  if (!ds.length) {
-    h += '<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-8">';
-    h += '<div class="text-center mb-8"><div class="text-4xl mb-2">🧾</div><div class="font-semibold">No disputes — great!</div><div class="text-sm text-slate-500">Here\'s how it works if you ever need it:</div></div>';
-    h += '<div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">';
-    [['1', 'Point to the problem', 'Open a payslip and click Dispute next to the line that\'s wrong, or report a specific day from your time records.'],
-     ['2', 'Add the details', 'Say what you expected, which dates, and attach proof like an OT slip or logbook photo.'],
-     ['3', 'Get a decision', 'Payroll replies within ' + (state.settings.disputeSlaDays || 5) + ' business days. If approved, the correction is credited on a coming payroll.']].forEach(function (s) {
-      h += '<div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50"><div class="w-7 h-7 rounded-full bg-violet-600 text-white grid place-items-center text-xs font-bold mb-2">' + s[0] + '</div><div class="font-semibold mb-1">' + s[1] + '</div><div class="text-xs text-slate-500">' + s[2] + '</div></div>';
-    });
-    h += '</div></div>';
-    document.getElementById('tab-disputes').innerHTML = h;
-    return;
-  }
-
-  var groups = [['Open', ds.filter(disputeIsOpen)], ['Closed', ds.filter(function (d) { return !disputeIsOpen(d); })]];
-  groups.forEach(function (g) {
-    if (!g[1].length) return;
-    h += '<div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2 mt-4">' + g[0] + ' · ' + g[1].length + '</div><div class="space-y-3">';
-    g[1].forEach(function (d) {
-      var c = getDisputeCategory(d.category), unread = disputeUnreadFor(d, 'employee');
-      h += '<button onclick="openDisputeView(\'' + d.id + '\')" class="w-full text-left bg-white dark:bg-slate-900 rounded-2xl border ' + (d.status === 'needs_info' ? 'border-violet-400 dark:border-violet-700' : 'border-slate-200 dark:border-slate-800') + ' shadow-sm hover:shadow-md transition p-4">';
-      h += '<div class="flex flex-wrap items-start justify-between gap-2"><div class="min-w-0"><div class="flex items-center gap-2"><span class="font-mono text-xs font-semibold text-slate-500">' + esc(d.ticketNo) + '</span>' + disputeStatusBadge(d.status) + (unread ? '<span class="text-[10px] font-bold text-blue-600">● ' + unread + ' new</span>' : '') + '</div>';
-      h += '<div class="font-semibold mt-1">' + c.icon + ' ' + esc(c.label) + '</div><div class="text-xs text-slate-500">' + esc(d.periodLabel) + ' · ' + esc(d.lineLabel) + '</div></div>';
-      h += '<div class="text-right">';
-      if (d.status === 'resolved' && d.resolution) h += '<div class="text-[11px] text-slate-500">Credited</div><div class="text-lg font-bold text-emerald-600">' + fmt$(d.resolution.amount || 0) + '</div>';
-      else if (d.claimAmount != null) h += '<div class="text-[11px] text-slate-500">Claimed</div><div class="text-lg font-bold">' + fmt$(d.claimAmount) + '</div>';
-      h += '<div class="text-[11px] text-slate-400">Updated ' + relTime(d.updatedAt) + '</div></div></div>';
-      h += '<div class="mt-3">' + disputeStepper(d) + '</div>';
-      h += '</button>';
-    });
-    h += '</div>';
-  });
-  document.getElementById('tab-disputes').innerHTML = h;
+function disputeCard(d) {
+  var c = getDisputeCategory(d.category), unread = disputeUnreadFor(d, 'employee');
+  var h = '<button onclick="openDisputeView(\'' + d.id + '\')" class="w-full text-left bg-white dark:bg-slate-900 rounded-2xl border ' + (d.status === 'needs_info' ? 'border-violet-400 dark:border-violet-700' : 'border-slate-200 dark:border-slate-800') + ' shadow-sm hover:shadow-md transition p-4">';
+  h += '<div class="flex flex-wrap items-start justify-between gap-2"><div class="min-w-0"><div class="flex items-center gap-2"><span class="font-mono text-xs font-semibold text-slate-500">' + esc(d.ticketNo) + '</span>' + disputeStatusBadge(d.status) + (unread ? '<span class="text-[10px] font-bold text-blue-600">● ' + unread + ' new</span>' : '') + '</div>';
+  h += '<div class="font-semibold mt-1">' + c.icon + ' ' + esc(c.label) + '</div><div class="text-xs text-slate-500">' + esc(d.periodLabel) + ' · ' + esc(d.lineLabel || '') + '</div></div>';
+  h += '<div class="text-right">';
+  if (d.status === 'resolved' && d.resolution) h += '<div class="text-[11px] text-slate-500">' + (d.resolution.amount > 0 ? 'Credited' : 'Result') + '</div><div class="text-lg font-bold text-emerald-600">' + (d.resolution.amount > 0 ? fmt$(d.resolution.amount) : (d.corrections ? 'Timesheet fixed' : 'Corrected')) + '</div>';
+  else if (d.claimAmount != null && d.claimAmount !== 0) h += '<div class="text-[11px] text-slate-500">' + (d.corrections ? 'Pay impact' : 'Claimed') + '</div><div class="text-lg font-bold">' + (d.claimAmount > 0 ? '+' : '−') + fmt$(Math.abs(d.claimAmount)) + '</div>';
+  h += '<div class="text-[11px] text-slate-400">Updated ' + relTime(d.updatedAt) + '</div></div></div>';
+  h += '<div class="mt-3">' + disputeStepper(d) + '</div></button>';
+  return h;
 }
 
 /* =================================================================
@@ -681,7 +849,7 @@ function renderDisputeView(keepDraft) {
     var r = d.resolution, good = r.outcome !== 'rejected';
     b += '<div class="mb-5 rounded-2xl p-4 border ' + (good ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30' : 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30') + '">';
     b += '<div class="text-[11px] font-bold uppercase tracking-wider ' + (good ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300') + '">' + (r.outcome === 'approved' ? 'Approved' : r.outcome === 'partial' ? 'Partially approved' : 'Not approved') + '</div>';
-    if (good) b += '<div class="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">' + (r.amount > 0 ? fmt$(r.amount) : 'Records corrected') + '</div>' + (r.amount > 0 ? '<div class="text-xs text-emerald-800/80 dark:text-emerald-300/80">will be added to your ' + esc(periodLabelById(r.targetPeriodId)) + ' pay</div>' : '');
+    if (good) b += '<div class="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">' + (r.amount > 0 ? fmt$(r.amount) : (d.corrections ? 'Timesheet corrected' : 'Records corrected')) + '</div>' + (r.amount > 0 ? '<div class="text-xs text-emerald-800/80 dark:text-emerald-300/80">will be added to your ' + esc(periodLabelById(r.targetPeriodId)) + ' pay</div>' : '');
     b += '<div class="text-sm mt-2 whitespace-pre-wrap">' + esc(r.note) + '</div><div class="text-[11px] text-slate-500 mt-2">' + esc(r.by) + ' · ' + fmtDateTime(r.at) + '</div>';
     if (!d.rating) {
       b += '<div class="mt-3 pt-3 border-t border-black/5 dark:border-white/10 flex items-center gap-2 text-xs"><span class="text-slate-600 dark:text-slate-400">Was this handled fairly?</span><button onclick="rateDispute(\'up\')" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-400">👍 Yes</button><button onclick="rateDispute(\'down\')" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-red-400">👎 No</button></div>';
@@ -690,12 +858,23 @@ function renderDisputeView(keepDraft) {
   }
 
   // Summary
-  b += '<div class="grid grid-cols-3 gap-2 mb-5 text-center">';
-  b += '<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60"><div class="text-[10px] text-slate-500">On payslip</div><div class="text-sm font-semibold">' + (d.amountShown != null ? fmt$(d.amountShown) : '—') + '</div></div>';
-  b += '<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60"><div class="text-[10px] text-slate-500">You expected</div><div class="text-sm font-semibold">' + (d.amountExpected != null ? fmt$(d.amountExpected) : 'Not sure') + '</div></div>';
-  b += '<div class="p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/30"><div class="text-[10px] text-violet-700 dark:text-violet-300">Claimed</div><div class="text-sm font-bold text-violet-700 dark:text-violet-300">' + (d.claimAmount != null ? fmt$(d.claimAmount) : '—') + '</div></div>';
-  b += '</div>';
-  if (d.affectedDates && d.affectedDates.length) b += '<div class="text-xs mb-5"><span class="text-slate-500">Dates:</span> ' + d.affectedDates.map(fmtDate).join(', ') + '</div>';
+  if (d.corrections && d.corrections.length) {
+    b += '<div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden mb-5"><table class="w-full text-xs"><thead class="bg-slate-50 dark:bg-slate-800/60 text-[10px] uppercase tracking-wider text-slate-500"><tr><th class="px-3 py-2 text-left">Day</th><th class="px-3 py-2 text-left">Recorded</th><th class="px-3 py-2 text-left">You asked for</th></tr></thead><tbody>';
+    d.corrections.forEach(function (c) {
+      var applied = d.resolution && d.resolution.appliedDates && d.resolution.appliedDates.indexOf(c.date) >= 0;
+      b += '<tr class="border-t border-slate-100 dark:border-slate-800"><td class="px-3 py-2 font-medium">' + weekdayOf(c.date) + ' ' + fmtDate(c.date).replace(/, \d{4}$/, '') + '</td><td class="px-3 py-2 font-mono text-slate-500 line-through decoration-slate-300">' + fmtPunches(c.before) + '</td><td class="px-3 py-2 font-mono font-semibold">' + fmtPunches(c.after) + (applied ? ' <span class="text-emerald-600 font-sans">✓ applied</span>' : '') + '</td></tr>';
+    });
+    b += '</tbody></table>';
+    if (d.claimAmount) b += '<div class="px-3 py-2 text-xs border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">Estimated pay impact: <strong class="' + (d.claimAmount > 0 ? 'text-emerald-600' : 'text-amber-600') + '">' + (d.claimAmount > 0 ? '+' : '−') + fmt$(Math.abs(d.claimAmount)) + '</strong></div>';
+    b += '</div>';
+  } else {
+    b += '<div class="grid grid-cols-3 gap-2 mb-5 text-center">';
+    b += '<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60"><div class="text-[10px] text-slate-500">On payslip</div><div class="text-sm font-semibold">' + (d.amountShown != null ? fmt$(d.amountShown) : '—') + '</div></div>';
+    b += '<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60"><div class="text-[10px] text-slate-500">You expected</div><div class="text-sm font-semibold">' + (d.amountExpected != null ? fmt$(d.amountExpected) : 'Not sure') + '</div></div>';
+    b += '<div class="p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/30"><div class="text-[10px] text-violet-700 dark:text-violet-300">Claimed</div><div class="text-sm font-bold text-violet-700 dark:text-violet-300">' + (d.claimAmount != null ? fmt$(d.claimAmount) : '—') + '</div></div>';
+    b += '</div>';
+    if (d.affectedDates && d.affectedDates.length) b += '<div class="text-xs mb-5"><span class="text-slate-500">Dates:</span> ' + d.affectedDates.map(fmtDate).join(', ') + '</div>';
+  }
 
   // Thread
   b += '<div class="space-y-3">';
@@ -789,6 +968,19 @@ function rateDispute(v) {
 /* =================================================================
    LEAVE
    ================================================================= */
+function openLeaveSheet(date) {
+  var f = document.getElementById('leaveForm'); f.reset();
+  var t = date || today();
+  document.getElementById('leaveStart').value = t;
+  document.getElementById('leaveEnd').value = t;
+  updateDaysPreview();
+  openPortalModal('modalLeave');
+}
+function openCashSheet() {
+  document.getElementById('cashForm').reset(); updateCashPreview(); renderCashOutstanding();
+  openPortalModal('modalCash');
+  setTimeout(function () { document.getElementById('cashAmount').focus(); }, 180);
+}
 function updateDaysPreview() {
   var s = document.getElementById('leaveStart').value, e = document.getElementById('leaveEnd').value;
   var el = document.getElementById('leaveDaysPreview');
@@ -810,15 +1002,15 @@ async function submitLeave() {
   var days = calcLeaveDays(start, end);
   var overlap = state.leaves.filter(function (l) { return l.empId === me.id && (l.status === 'pending' || l.status === 'approved') && !(l.endDate < start || l.startDate > end); })[0];
   if (overlap) { errorDialog('Overlapping leave', 'You already have a ' + overlap.status + ' ' + leaveTypeLabel(overlap.leaveType).toLowerCase() + ' from ' + fmtDate(overlap.startDate) + ' to ' + fmtDate(overlap.endDate) + '.'); return; }
-  var ok = await confirmDialog('Submit leave request?', leaveTypeLabel(type) + ' · ' + days + ' day' + (days !== 1 ? 's' : '') + '\n' + fmtDate(start) + ' → ' + fmtDate(end), { confirmText: 'Submit request' });
-  if (!ok) return;
   var now = new Date().toISOString();
   var l = { id: uid(), branchId: me.branchId, empId: me.id, leaveType: type, startDate: start, endDate: end, days: days, reason: reason + (notes ? ' — ' + notes : ''), status: 'pending', createdBy: me.id, approvedBy: null, createdAt: now, updatedAt: now };
   state.leaves.push(l);
   saveState();
   empLog('CREATE', 'Leave', l.id, me.name + ' requested ' + leaveTypeLabel(type).toLowerCase() + ' (' + days + ' day' + (days !== 1 ? 's' : '') + ')', { type: type, days: days });
-  toast('Leave request submitted!');
+  toast('Leave request sent to your manager.');
   document.getElementById('leaveForm').reset(); updateDaysPreview();
+  closePortalModal('modalLeave');
+  renderTab();
 }
 async function cancelMyLeave(id) {
   var l = state.leaves.filter(function (x) { return x.id === id && x.empId === me.id; })[0];
@@ -859,14 +1051,14 @@ async function submitCash() {
   var notes = document.getElementById('cashNotes').value.trim();
   if (!amt || amt <= 0) { toast('Please enter a valid amount.', 'red'); return; }
   if (state.employeeDeductions.some(function (d) { return d.empId === me.id && d.pending; })) { errorDialog('Request already pending', 'Wait for your current request to be decided before filing another.'); return; }
-  var ok = await confirmDialog('Submit cash advance request?', fmt$(amt) + ' repaid over ' + term + ' payroll' + (term !== 1 ? 's' : '') + '\nPurpose: ' + purpose, { confirmText: 'Submit request' });
-  if (!ok) return;
   var d = { id: uid(), branchId: me.branchId, empId: me.id, typeId: null, amount: Math.round(amt / term * 100) / 100, frequency: 'per_cutoff', balance: amt, originalAmount: amt, notes: purpose + (notes ? ' — ' + notes : ''), active: false, pending: true, status: 'pending', source: 'portal', createdAt: new Date().toISOString() };
   state.employeeDeductions.push(d);
   saveState();
   empLog('CREATE', 'CashAdvance', d.id, me.name + ' requested a cash advance of ' + fmt$(amt), { amount: amt, term: term });
-  toast('Cash advance request submitted!');
-  document.getElementById('cashForm').reset(); updateCashPreview(); renderCashOutstanding();
+  toast('Cash advance request sent.');
+  document.getElementById('cashForm').reset(); updateCashPreview();
+  closePortalModal('modalCash');
+  renderTab();
 }
 
 /* =================================================================
@@ -877,7 +1069,28 @@ function renderRequests() {
   var myLeaves = state.leaves.filter(function (l) { return l.empId === me.id; }).sort(function (a, b) { return (b.createdAt || '').localeCompare(a.createdAt || ''); });
   var myCash = state.employeeDeductions.filter(function (d) { return d.empId === me.id && (d.source === 'portal' || d.pending); }).sort(function (a, b) { return (b.createdAt || '').localeCompare(a.createdAt || ''); });
   var pill = function (s) { var c = { approved: 'emerald', pending: 'amber', rejected: 'red', cancelled: 'slate' }[s] || 'slate'; return '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-' + c + '-100 dark:bg-' + c + '-950/40 text-' + c + '-700 dark:text-' + c + '-300">' + esc(s) + '</span>'; };
+  var ds = myDisputes();
   var h = '<div class="space-y-5">';
+  // One place to start anything
+  h += '<div class="grid grid-cols-1 sm:grid-cols-4 gap-3">';
+  [['🕘', 'Fix my timesheet', 'Missed punch, wrong hours, OT', "tsFilter='issues';switchTab('timesheet')"],
+   ['🌴', 'Request leave', 'Vacation, sick, emergency', 'openLeaveSheet()'],
+   ['💰', 'Cash advance', 'Repaid from payroll', 'openCashSheet()'],
+   ['⚑', 'Pay problem', 'SSS, loans, rate, holiday pay', 'openNewDispute()']].forEach(function (a) {
+    h += '<button onclick="' + a[3] + '" class="text-left p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow hover:border-blue-300 transition"><div class="text-xl">' + a[0] + '</div><div class="text-sm font-semibold mt-1">' + a[1] + '</div><div class="text-[11px] text-slate-500">' + a[2] + '</div></button>';
+  });
+  h += '</div>';
+
+  // Corrections & disputes
+  var openDs = ds.filter(disputeIsOpen), closedDs = ds.filter(function (d) { return !disputeIsOpen(d); });
+  h += '<div><div class="flex items-baseline justify-between mb-2"><div class="font-semibold text-sm">Timesheet corrections & pay disputes</div><div class="text-[11px] text-slate-500">Reply expected within ' + (state.settings.disputeSlaDays || 5) + ' business days</div></div>';
+  if (!ds.length) h += '<div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 px-5 py-8 text-center text-sm text-slate-500">Nothing filed. If a day on your timesheet is wrong, click <strong>Fix</strong> on it; it takes a few seconds.</div>';
+  else {
+    h += '<div class="space-y-3">' + openDs.map(disputeCard).join('') + '</div>';
+    if (closedDs.length) h += '<details class="mt-3"' + (openDs.length ? '' : ' open') + '><summary class="text-xs text-slate-500 cursor-pointer select-none">Closed · ' + closedDs.length + '</summary><div class="space-y-3 mt-3">' + closedDs.map(disputeCard).join('') + '</div></details>';
+  }
+  h += '</div>';
+
   h += '<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden"><div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 font-semibold text-sm">Leave requests</div>';
   if (!myLeaves.length) h += '<div class="px-5 py-8 text-center text-sm text-slate-500">No leave requests yet.</div>';
   else {
@@ -914,17 +1127,19 @@ function renderRequests() {
   if (me) showPortal();
   else { sessionStorage.removeItem(EMP_SESSION_KEY); document.getElementById('loginView').classList.remove('hidden'); }
 
-  document.getElementById('leaveStart').addEventListener('change', updateDaysPreview);
+  document.getElementById('leaveStart').addEventListener('change', function () { var e = document.getElementById('leaveEnd'); if (!e.value || e.value < this.value) e.value = this.value; updateDaysPreview(); });
   document.getElementById('leaveEnd').addEventListener('change', updateDaysPreview);
   document.getElementById('leaveType').addEventListener('change', updateDaysPreview);
   document.getElementById('cashAmount').addEventListener('input', updateCashPreview);
   document.getElementById('cashTerm').addEventListener('change', updateCashPreview);
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
-    if (!document.getElementById('modalDisputeView').classList.contains('hidden')) closeDisputeView();
-    else if (!document.getElementById('modalNewDispute').classList.contains('hidden')) closePortalModal('modalNewDispute');
+    if (!document.getElementById('modalDisputeView').classList.contains('hidden')) { closeDisputeView(); return; }
+    var open = ['modalNewDispute', 'modalLeave', 'modalCash'].filter(function (id) { return !document.getElementById(id).classList.contains('hidden'); });
+    if (open.length) { closePortalModal(open[0]); return; }
+    if (currentTab === 'timesheet' && tsOpen) tsClose();
   });
-  ['modalNewDispute', 'modalDisputeView'].forEach(function (id) {
+  ['modalNewDispute', 'modalDisputeView', 'modalLeave', 'modalCash'].forEach(function (id) {
     document.getElementById(id).addEventListener('click', function (e) { if (e.target.id === id) { if (id === 'modalDisputeView') closeDisputeView(); else closePortalModal(id); } });
   });
 

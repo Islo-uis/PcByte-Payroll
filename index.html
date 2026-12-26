@@ -62,7 +62,7 @@
 
       <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 pt-3 pb-1.5">Operations</div>
       <a data-page="employees" onclick="goto('employees')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">◍</span><span>People</span></a>
-      <a data-page="attendance" onclick="goto('attendance')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">▤</span><span>Attendance</span></a>
+      <a data-page="attendance" onclick="goto('attendance')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">▤</span><span>Timesheets</span><span class="ml-auto text-[10px] font-semibold bg-orange-500 text-white rounded-full px-2 py-0.5 hidden" id="timesheetBadge" title="Timesheet corrections waiting">0</span></a>
       <a data-page="leaves" onclick="goto('leaves')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">◇</span><span>Leaves</span><span class="ml-auto text-[10px] font-semibold bg-amber-500 text-white rounded-full px-2 py-0.5 hidden" id="leaveBadge" title="Pending leave requests">0</span></a>
       <a data-page="payroll" onclick="goto('payroll')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">₱</span><span>Payroll</span><span class="ml-auto text-[10px] font-semibold bg-amber-500 text-white rounded-full px-2 py-0.5 hidden" id="payrollBadge" title="Pending cash advance requests">0</span></a>
       <a data-page="disputes" onclick="goto('disputes')" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="w-4 text-center">⚑</span><span>Pay Disputes</span><span class="ml-auto text-[10px] font-semibold bg-violet-600 text-white rounded-full px-2 py-0.5 hidden" id="disputeBadge">0</span></a>
@@ -113,6 +113,7 @@
         <span id="branchIndicatorName" class="text-xs font-medium text-blue-700 dark:text-blue-300">Branch</span>
       </div>
 
+      <button onclick="openPalette()" class="flex items-center gap-2 px-2.5 lg:px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0" title="Quick jump (⌘K or /)" aria-label="Search"><span>🔍</span><span class="hidden xl:inline">Search</span><kbd class="hidden xl:inline text-[10px] px-1 rounded border border-slate-300 dark:border-slate-600">⌘K</kbd></button>
       <div id="topbarActions" class="flex items-center gap-2"></div>
 
       <!-- User menu -->
@@ -427,6 +428,18 @@
 </div>
 
 <!-- Pay Dispute review -->
+<!-- QUICK JUMP (⌘K / Ctrl+K) -->
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-start justify-center p-4 pt-[12vh]" id="modalPalette">
+  <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+    <div class="flex items-center gap-3 px-4 border-b border-slate-200 dark:border-slate-800">
+      <span class="text-slate-400">🔍</span>
+      <input id="palInput" autocomplete="off" placeholder="Jump to a page, employee, or ticket…" class="flex-1 py-4 bg-transparent text-sm focus:outline-none" oninput="renderPalette(this.value)" onkeydown="paletteKey(event)">
+      <kbd class="text-[10px] px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-slate-500">Esc</kbd>
+    </div>
+    <div id="palList" class="max-h-[50vh] overflow-y-auto py-1"></div>
+  </div>
+</div>
+
 <div class="overlay hidden-fade fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" id="modalDispute">
   <div class="modal-panel bg-white dark:bg-slate-900 rounded-2xl w-full max-w-6xl max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800">
     <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
@@ -439,10 +452,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="alerts.js"></script>
-<script src="auth.js?v=7"></script>
-<script src="payroll-core.js?v=7"></script>
-<script src="admin-disputes.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="auth.js?v=8"></script>
+<script src="payroll-core.js?v=8"></script>
+<script src="admin-disputes.js?v=8"></script>
+<script src="app.js?v=8"></script>
 
 </body>
 </html>

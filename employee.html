@@ -24,6 +24,13 @@
   .line-row .dispute-btn { opacity: 0; }
   .line-row:hover .dispute-btn, .line-row:focus-within .dispute-btn { opacity: 1; }
   @media (hover: none) { .line-row .dispute-btn { opacity: 1; } }
+  .ts-row.is-open { background: rgba(59,130,246,.04); }
+  .chip-on { border-color: rgb(37 99 235) !important; background: rgb(239 246 255); color: rgb(29 78 216); font-weight: 600; }
+  .dark .chip-on { background: rgba(30,58,138,.35); color: rgb(147 197 253); }
+  .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem); }
+  @media (min-width: 640px) { .safe-bottom { padding-bottom: 1.5rem; } }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .slide-up { animation: slideUp .18s ease-out; }
 </style>
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -40,7 +47,7 @@
         </div>
       </div>
       <h1 class="text-xl font-semibold mb-1">Sign in to your portal</h1>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">See your payslips, raise pay concerns, and file leave or cash-advance requests.</p>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">Check your timesheet and payslips, fix a missed punch, and request leave or a cash advance.</p>
       <form class="space-y-4" onsubmit="event.preventDefault(); portalLogin();">
         <div>
           <label for="pEmpId" class="block text-xs font-semibold mb-1.5">Employee ID</label>
@@ -89,26 +96,53 @@
         </div>
       </div>
     </div>
-    <nav class="max-w-6xl mx-auto px-4 flex gap-1 overflow-x-auto no-scrollbar" id="tabBar">
+    <nav class="hidden sm:flex max-w-6xl mx-auto px-4 gap-1 overflow-x-auto no-scrollbar" id="tabBar">
       <button data-tab="home" onclick="switchTab('home')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Home</button>
+      <button data-tab="timesheet" onclick="switchTab('timesheet')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Timesheet <span data-badge="timesheet" class="hidden ml-1 text-[10px] font-bold bg-orange-500 text-white rounded-full px-1.5 py-0.5">0</span></button>
       <button data-tab="payslips" onclick="switchTab('payslips')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Payslips</button>
-      <button data-tab="disputes" onclick="switchTab('disputes')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Pay Disputes <span id="tabDisputeBadge" class="hidden ml-1 text-[10px] font-bold bg-violet-600 text-white rounded-full px-1.5 py-0.5">0</span></button>
-      <button data-tab="leave" onclick="switchTab('leave')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Leave</button>
-      <button data-tab="cash" onclick="switchTab('cash')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Cash Advance</button>
-      <button data-tab="requests" onclick="switchTab('requests')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">My Requests</button>
+      <button data-tab="requests" onclick="switchTab('requests')" class="ptab px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap">Requests <span data-badge="requests" class="hidden ml-1 text-[10px] font-bold bg-violet-600 text-white rounded-full px-1.5 py-0.5">0</span></button>
     </nav>
   </header>
 
-  <main class="max-w-6xl mx-auto px-4 py-6">
+  <main class="max-w-6xl mx-auto px-4 py-6 safe-bottom">
     <section id="tab-home" class="tab-panel"></section>
+    <section id="tab-timesheet" class="tab-panel hidden"></section>
     <section id="tab-payslips" class="tab-panel hidden"></section>
-    <section id="tab-disputes" class="tab-panel hidden"></section>
+    <section id="tab-requests" class="tab-panel hidden"></section>
+  </main>
 
-    <!-- LEAVE -->
-    <section id="tab-leave" class="tab-panel hidden">
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 max-w-3xl">
-        <h2 class="font-semibold text-base mb-1">Request a leave</h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Your branch manager will review it. Approved paid and sick leave are credited on your payslip.</p>
+  <!-- Mobile bottom navigation -->
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 grid grid-cols-4" style="padding-bottom: env(safe-area-inset-bottom)">
+    <button data-tab="home" onclick="switchTab('home')" class="btab flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium"><span class="text-lg leading-none">⌂</span>Home</button>
+    <button data-tab="timesheet" onclick="switchTab('timesheet')" class="btab relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium"><span class="text-lg leading-none">🕘</span>Timesheet<span data-badge="timesheet" class="hidden absolute top-1 right-[22%] min-w-[16px] h-4 px-1 rounded-full bg-orange-500 text-white text-[9px] font-bold grid place-items-center">0</span></button>
+    <button data-tab="payslips" onclick="switchTab('payslips')" class="btab flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium"><span class="text-lg leading-none">🧾</span>Pay</button>
+    <button data-tab="requests" onclick="switchTab('requests')" class="btab relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium"><span class="text-lg leading-none">📥</span>Requests<span data-badge="requests" class="hidden absolute top-1 right-[22%] min-w-[16px] h-4 px-1 rounded-full bg-violet-600 text-white text-[9px] font-bold grid place-items-center">0</span></button>
+  </nav>
+</div>
+
+<!-- ================= NEW DISPUTE WIZARD ================= -->
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-end sm:items-center justify-center sm:p-4" id="modalNewDispute">
+  <div class="modal-panel bg-white dark:bg-slate-900 sm:rounded-2xl rounded-t-2xl w-full max-w-2xl max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800">
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+      <div>
+        <div class="font-semibold">Report a pay problem</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">For hours, absences, late or overtime, fix the day on your Timesheet instead.</div>
+      </div>
+      <button onclick="closePortalModal('modalNewDispute')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+    </div>
+    <div class="flex-1 overflow-y-auto p-5" id="ndBody"></div>
+    <div class="px-5 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-between gap-2 shrink-0" id="ndFooter"></div>
+  </div>
+</div>
+
+<!-- ================= LEAVE / CASH SHEETS ================= -->
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-end sm:items-center justify-center sm:p-4" id="modalLeave">
+  <div class="modal-panel bg-white dark:bg-slate-900 sm:rounded-2xl rounded-t-2xl w-full max-w-xl max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800">
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+      <div><div class="font-semibold">Request leave</div><div class="text-[11px] text-slate-500 mt-0.5">Your branch manager approves it. Paid and sick leave count as paid days.</div></div>
+      <button onclick="closePortalModal('modalLeave')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+    </div>
+    <div class="flex-1 overflow-y-auto p-5">
         <form id="leaveForm" onsubmit="event.preventDefault(); submitLeave();" class="space-y-5">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -136,19 +170,21 @@
           </div>
           <div id="leaveDaysPreview" class="hidden text-xs text-slate-600 dark:text-slate-300 bg-blue-50 dark:bg-blue-950/30 border-l-4 border-blue-500 rounded px-3 py-2"></div>
           <div class="flex justify-end gap-2">
-            <button type="button" onclick="document.getElementById('leaveForm').reset(); updateDaysPreview();" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Reset</button>
+            <button type="button" onclick="closePortalModal('modalLeave')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
             <button type="submit" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm">Submit leave request</button>
           </div>
         </form>
-      </div>
-    </section>
-
-    <!-- CASH ADVANCE -->
-    <section id="tab-cash" class="tab-panel hidden">
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 max-w-3xl">
-        <h2 class="font-semibold text-base mb-1">Request a cash advance</h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">Subject to approval. Once approved, repayment is deducted from each payroll.</p>
-        <div id="cashOutstanding"></div>
+    </div>
+  </div>
+</div>
+<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-end sm:items-center justify-center sm:p-4" id="modalCash">
+  <div class="modal-panel bg-white dark:bg-slate-900 sm:rounded-2xl rounded-t-2xl w-full max-w-xl max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800">
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+      <div><div class="font-semibold">Request a cash advance</div><div class="text-[11px] text-slate-500 mt-0.5">Repayment is deducted from your payroll starting the cutoff after approval.</div></div>
+      <button onclick="closePortalModal('modalCash')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+    </div>
+    <div class="flex-1 overflow-y-auto p-5">
+      <div id="cashOutstanding"></div>
         <form id="cashForm" onsubmit="event.preventDefault(); submitCash();" class="space-y-5">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -174,29 +210,11 @@
           </div>
           <div id="cashPreview" class="hidden text-xs text-slate-600 dark:text-slate-300 bg-emerald-50 dark:bg-emerald-950/30 border-l-4 border-emerald-500 rounded px-3 py-2"></div>
           <div class="flex justify-end gap-2">
-            <button type="button" onclick="document.getElementById('cashForm').reset(); updateCashPreview();" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Reset</button>
+            <button type="button" onclick="closePortalModal('modalCash')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
             <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm">Submit request</button>
           </div>
         </form>
-      </div>
-    </section>
-
-    <section id="tab-requests" class="tab-panel hidden"></section>
-  </main>
-</div>
-
-<!-- ================= NEW DISPUTE WIZARD ================= -->
-<div class="overlay hidden-fade fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-end sm:items-center justify-center sm:p-4" id="modalNewDispute">
-  <div class="modal-panel bg-white dark:bg-slate-900 sm:rounded-2xl rounded-t-2xl w-full max-w-2xl max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800">
-    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-      <div>
-        <div class="font-semibold">Report a pay problem</div>
-        <div id="ndSteps" class="text-[11px] text-slate-500 mt-0.5"></div>
-      </div>
-      <button onclick="closePortalModal('modalNewDispute')" class="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
     </div>
-    <div class="flex-1 overflow-y-auto p-5" id="ndBody"></div>
-    <div class="px-5 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-between gap-2 shrink-0" id="ndFooter"></div>
   </div>
 </div>
 
@@ -214,8 +232,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="alerts.js"></script>
-<script src="auth.js?v=7"></script>
-<script src="payroll-core.js?v=7"></script>
-<script src="employee.js?v=7"></script>
+<script src="auth.js?v=8"></script>
+<script src="payroll-core.js?v=8"></script>
+<script src="employee.js?v=8"></script>
 </body>
 </html>

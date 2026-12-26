@@ -204,6 +204,7 @@ function findLine(p, key) {
    DISPUTES
    ================================================================= */
 var DISPUTE_CATEGORIES = [
+  { id: 'timesheet',  label: 'Timesheet correction',            icon: '🕘', lines: [] },
   { id: 'attendance', label: 'Missing work days / attendance', icon: '🗓', lines: ['basePay'] },
   { id: 'absence',    label: 'Wrongly marked absent',           icon: '🚫', lines: ['absentDed', 'basePay'] },
   { id: 'late_ut',    label: 'Incorrect late / undertime',      icon: '⏱', lines: ['lateDed', 'utDed'] },
@@ -359,6 +360,151 @@ function disputeStepper(d) {
     if (i < steps.length - 1) h += '<div class="flex-1 h-0.5 min-w-[16px] ' + (i < idx ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700') + '"></div>';
   }
   return h + '</div>';
+}
+
+/* =================================================================
+   TIMESHEET
+   Every calendar day of a pay period, with what was recorded and
+   anything that needs the employee's attention. Corrections are
+   filed against a day (not a payslip line), the way Deputy, Homebase
+   and ADP handle timesheet edit requests: the employee proposes the
+   right punches, the manager approves, and the record is updated.
+   ================================================================= */
+var TS_REASONS = [
+  { id: 'forgot',   label: 'Forgot to clock in/out' },
+  { id: 'device',   label: 'Biometric / device problem' },
+  { id: 'ot',       label: 'Approved overtime' },
+  { id: 'field',    label: 'Field work / official business' },
+  { id: 'schedule', label: 'Wrong schedule applied' },
+  { id: 'other',    label: 'Other' }
+];
+function tsReasonLabel(id) { for (var i = 0; i < TS_REASONS.length; i++) if (TS_REASONS[i].id === id) return TS_REASONS[i].label; return id || ''; }
+
+/* Late / undertime from punches (shared by admin + portal) */
+function autoLateUT(emp, tIn, tOut, bioStatus) {
+  var g = grace();
+  var si = timeToMins(emp.shiftIn), so = timeToMins(emp.shiftOut);
+  var late = 0, ut = 0;
+  if (bioStatus === 'no_bio') return { late: 0, ut: 0 };
+  if (tIn && bioStatus !== 'out_only') { var im = timeToMins(tIn); if (im > si + g) late = im - si; }
+  if (tOut && bioStatus !== 'in_only') { var om = timeToMins(tOut); if (om < so) ut = so - om; }
+  return { late: late, ut: ut };
+}
+
+function isoDate(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function periodDates(period) {
+  var out = [], d = new Date(period.start + 'T00:00:00'), end = new Date(period.end + 'T00:00:00');
+  while (d <= end) { out.push(isoDate(d)); d.setDate(d.getDate() + 1); }
+  return out;
+}
+var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function weekdayOf(ds) { return WEEKDAYS[new Date(ds + 'T00:00:00').getDay()]; }
+function isRestDay(emp, ds) {
+  var rest = emp.restDays || [0]; // Sunday by default
+  return rest.indexOf(new Date(ds + 'T00:00:00').getDay()) >= 0;
+}
+function workedMins(rec) {
+  if (!rec || !rec.timeIn || !rec.timeOut) return 0;
+  var m = timeToMins(rec.timeOut) - timeToMins(rec.timeIn);
+  return m > 0 ? m : 0;
+}
+function fmtHrs(mins) { return mins ? (Math.round(mins / 6) / 10).toFixed(1) + 'h' : '—'; }
+
+function approvedLeaveOn(empId, ds) {
+  for (var i = 0; i < state.leaves.length; i++) {
+    var l = state.leaves[i];
+    if (l.empId === empId && l.status === 'approved' && l.startDate <= ds && l.endDate >= ds) return l;
+  }
+  return null;
+}
+function pendingLeaveOn(empId, ds) {
+  for (var i = 0; i < state.leaves.length; i++) {
+    var l = state.leaves[i];
+    if (l.empId === empId && l.status === 'pending' && l.startDate <= ds && l.endDate >= ds) return l;
+  }
+  return null;
+}
+function openCorrectionOn(empId, ds) {
+  for (var i = 0; i < state.disputes.length; i++) {
+    var d = state.disputes[i];
+    if (d.empId !== empId || !disputeIsOpen(d)) continue;
+    if (d.corrections && d.corrections.some(function (c) { return c.date === ds; })) return d;
+    if (!d.corrections && (d.affectedDates || []).indexOf(ds) >= 0) return d;
+  }
+  return null;
+}
+
+/* One row of the timesheet.
+   kind: ok | late | missing_punch | absent | leave | holiday | no_record | rest | upcoming */
+function timesheetDay(emp, ds) {
+  var rec = null;
+  for (var i = 0; i < state.attendance.length; i++) { var a = state.attendance[i]; if (a.empId === emp.id && a.date === ds) { rec = a; break; } }
+  var t = today();
+  var row = { date: ds, rec: rec, leave: approvedLeaveOn(emp.id, ds), pendingLeave: pendingLeaveOn(emp.id, ds), correction: openCorrectionOn(emp.id, ds), issue: false };
+  if (rec) {
+    if (rec.dayStatus === 'absent') { row.kind = 'absent'; row.issue = true; }
+    else if (rec.dayStatus === 'leave') row.kind = 'leave';
+    else if (rec.dayStatus === 'holiday') row.kind = 'holiday';
+    else if (rec.bioStatus === 'in_only' || rec.bioStatus === 'out_only' || (!rec.timeIn || !rec.timeOut)) { row.kind = 'missing_punch'; row.issue = true; }
+    else if ((rec.late || 0) + (rec.ut || 0) > 0) row.kind = 'late'; // shown, but not an error by itself
+    else row.kind = 'ok';
+  } else if (row.leave) row.kind = 'leave';
+  else if (ds > t) row.kind = 'upcoming';
+  else if (ds === t) row.kind = 'today'; // the day isn't over yet
+  else if (isRestDay(emp, ds)) row.kind = 'rest';
+  else { row.kind = 'no_record'; row.issue = true; }
+  if (row.correction || row.pendingLeave) row.issue = false; // already being handled
+  return row;
+}
+var TS_KIND = {
+  ok:            { label: 'On time',        color: 'emerald' },
+  late:          { label: 'Late / undertime', color: 'amber' },
+  missing_punch: { label: 'Missing punch',  color: 'orange' },
+  absent:        { label: 'Absent',         color: 'red' },
+  leave:         { label: 'On leave',       color: 'cyan' },
+  holiday:       { label: 'Holiday',        color: 'violet' },
+  no_record:     { label: 'No record',      color: 'slate' },
+  rest:          { label: 'Rest day',       color: 'slate' },
+  upcoming:      { label: 'Upcoming',       color: 'slate' },
+  today:         { label: 'Today',          color: 'blue' }
+};
+function tsKindBadge(kind) {
+  var k = TS_KIND[kind] || TS_KIND.no_record;
+  var muted = kind === 'rest' || kind === 'upcoming';
+  return '<span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ' +
+    (muted ? 'text-slate-400 dark:text-slate-500' : 'bg-' + k.color + '-100 dark:bg-' + k.color + '-950/40 text-' + k.color + '-700 dark:text-' + k.color + '-300') + '">' + k.label + '</span>';
+}
+
+/* The attendance entry a correction would produce */
+function correctedEntry(emp, rec, after, ds) {
+  var base = rec ? JSON.parse(JSON.stringify(rec)) : { id: null, branchId: emp.branchId, empId: emp.id, date: ds, holiday: 'none', notes: '', source: 'correction', importBatchId: null };
+  base.dayStatus = 'present';
+  base.timeIn = after.timeIn || '';
+  base.timeOut = after.timeOut || '';
+  base.bioStatus = base.timeIn && base.timeOut ? 'complete' : (base.timeIn ? 'in_only' : 'out_only');
+  var lu = autoLateUT(emp, base.timeIn, base.timeOut, base.bioStatus);
+  base.late = lu.late; base.ut = lu.ut;
+  base.ot = Math.max(0, parseFloat(after.ot) || 0);
+  return base;
+}
+
+/* Net-pay effect of a set of corrections on a period, using live records */
+function correctionImpact(emp, period, corrections) {
+  var entries = empAttendanceInPeriod(emp.id, period);
+  var before = computePay(emp, period, entries);
+  var map = {}; corrections.forEach(function (c) { map[c.date] = c; });
+  var after = entries.filter(function (a) { return !map[a.date]; });
+  corrections.forEach(function (c) {
+    var rec = null; for (var i = 0; i < entries.length; i++) if (entries[i].date === c.date) { rec = entries[i]; break; }
+    after.push(correctedEntry(emp, rec, c.after, c.date));
+  });
+  var a2 = computePay(emp, period, after);
+  return { before: before, after: a2, diff: Math.round((a2.netPay - before.netPay) * 100) / 100 };
+}
+function fmtPunches(x) {
+  if (!x) return '<span class="text-slate-400">No record</span>';
+  if (x.dayStatus && x.dayStatus !== 'present') return esc(x.dayStatus);
+  return esc((x.timeIn || '—') + ' – ' + (x.timeOut || '—')) + (x.ot ? ' · ' + x.ot + 'h OT' : '');
 }
 
 /* Admin/branch scoping */

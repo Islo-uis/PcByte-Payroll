@@ -20,8 +20,9 @@ function setBadge(id, n) {
   b.classList.toggle('hidden', !n);
 }
 function refreshNavBadges() {
-  var openD = scopedDisputes().filter(function (d) { return disputeIsOpen(d) && d.status !== 'needs_info'; }).length;
-  setBadge('disputeBadge', openD);
+  var openAll = scopedDisputes().filter(function (d) { return disputeIsOpen(d) && d.status !== 'needs_info'; });
+  setBadge('disputeBadge', openAll.filter(function (d) { return !d.corrections; }).length);
+  setBadge('timesheetBadge', openAll.filter(function (d) { return d.corrections; }).length);
   setBadge('leaveBadge', pendingLeaveRequests().length);
   setBadge('payrollBadge', pendingCashAdvanceRequests().length);
 }
@@ -29,7 +30,8 @@ function refreshNavBadges() {
 function renderAttentionPanel() {
   var ds = scopedDisputes();
   var items = [
-    { n: ds.filter(function (d) { return d.status === 'submitted'; }).length, label: 'New pay disputes', color: 'violet', action: "disputeFilter.status='open';goto('disputes')" },
+    { n: ds.filter(function (d) { return disputeIsOpen(d) && d.status !== 'needs_info' && d.corrections; }).length, label: 'Timesheet corrections', color: 'orange', action: "goto('attendance')" },
+    { n: ds.filter(function (d) { return d.status === 'submitted' && !d.corrections; }).length, label: 'New pay disputes', color: 'violet', action: "disputeFilter.status='open';goto('disputes')" },
     { n: ds.filter(disputeIsOverdue).length, label: 'Disputes past response target', color: 'red', action: "disputeFilter.status='overdue';goto('disputes')" },
     { n: pendingLeaveRequests().length, label: 'Leave requests to approve', color: 'amber', action: "leaveStatusFilter='pending';goto('leaves')" },
     { n: pendingCashAdvanceRequests().length, label: 'Cash advance requests', color: 'emerald', action: "payrollTab='assignments';goto('payroll')" }
@@ -38,7 +40,7 @@ function renderAttentionPanel() {
   if (!total) return '';
   var h = '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 mb-5">';
   h += '<div class="flex items-center gap-2 mb-3"><span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span></span><div class="font-semibold text-sm">Needs your attention</div></div>';
-  h += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3">';
+  h += '<div class="grid grid-cols-2 md:grid-cols-5 gap-3">';
   items.forEach(function (i) {
     h += '<button onclick="' + i.action + '" class="text-left p-3 rounded-lg border ' + (i.n ? 'border-' + i.color + '-200 dark:border-' + i.color + '-900 bg-' + i.color + '-50 dark:bg-' + i.color + '-950/30 hover:shadow-sm' : 'border-slate-200 dark:border-slate-800 opacity-60') + ' transition">';
     h += '<div class="text-2xl font-bold ' + (i.n ? 'text-' + i.color + '-700 dark:text-' + i.color + '-300' : 'text-slate-400') + '">' + i.n + '</div>';
@@ -182,7 +184,7 @@ function renderDisputes() {
   } else {
     var showBranch = isAdmin() && getBranchContext() === 'all';
     html += '<div class="w-full overflow-x-auto"><table class="w-full min-w-[1050px] text-sm"><thead class="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase tracking-wider text-slate-500"><tr>';
-    html += '<th class="px-4 py-2.5 text-left">Ticket</th><th class="px-4 py-2.5 text-left">Employee</th>' + (showBranch ? '<th class="px-4 py-2.5 text-left">Branch</th>' : '') + '<th class="px-4 py-2.5 text-left">Period</th><th class="px-4 py-2.5 text-left">Issue</th><th class="px-4 py-2.5 text-right">Claimed</th><th class="px-4 py-2.5 text-left">Status</th><th class="px-4 py-2.5 text-left">Response target</th><th class="px-4 py-2.5 text-left">Updated</th></tr></thead><tbody>';
+    html += '<th class="px-4 py-2.5 text-left">Ticket</th><th class="px-4 py-2.5 text-left">Employee</th>' + (showBranch ? '<th class="px-4 py-2.5 text-left">Branch</th>' : '') + '<th class="px-4 py-2.5 text-left">Period</th><th class="px-4 py-2.5 text-left">Issue</th><th class="px-4 py-2.5 text-right">Claimed</th><th class="px-4 py-2.5 text-left">Status</th><th class="px-4 py-2.5 text-left">Response target</th><th class="px-4 py-2.5 text-left">Updated</th><th class="px-4 py-2.5"></th></tr></thead><tbody>';
     list.forEach(function (d) {
       var e = getEmployee(d.empId) || { name: '?', empId: '' };
       var c = getDisputeCategory(d.category);
@@ -201,7 +203,8 @@ function renderDisputes() {
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right font-semibold">' + (d.claimAmount != null ? fmt$(d.claimAmount) : '<span class="text-slate-400 font-normal">—</span>') + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">' + disputeStatusBadge(d.status, true) + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">' + sla + '</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + relTime(d.updatedAt) + '</td></tr>';
+      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + relTime(d.updatedAt) + '</td>';
+      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + (d.corrections && disputeIsOpen(d) ? '<button onclick="event.stopPropagation();dspApproveTimesheet(\'' + d.id + '\')" class="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium whitespace-nowrap" title="Apply the requested punches to the timesheet">✓ Approve</button>' : '') + '</td></tr>';
     });
     html += '</tbody></table></div>';
   }
@@ -214,12 +217,14 @@ function renderDisputes() {
    ================================================================= */
 var openDisputeId = null;
 var staffDraftFiles = [];
+var dspPicked = {}; // timesheet days un-ticked by the reviewer (date → false)
 
 function openDisputeDetail(id) {
   var d = getDispute(id);
   if (!d || !canAccessBranch(d.branchId)) { toast('Access denied.', 'red'); return; }
   openDisputeId = id;
   staffDraftFiles = [];
+  dspPicked = {};
   d.staffLastSeen = new Date().toISOString();
   saveState();
   renderDisputeDetail();
@@ -261,18 +266,20 @@ function renderDisputeDetail() {
   h += '<div class="lg:col-span-3 p-5 lg:border-r border-slate-200 dark:border-slate-800">';
   h += '<div class="mb-4">' + disputeStepper(d) + '</div>';
 
-  h += '<div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden mb-4">';
-  h += '<div class="px-4 py-3 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between"><div class="text-sm font-semibold">' + c.icon + ' ' + esc(c.label) + '</div><div class="text-[11px] text-slate-500">Filed ' + fmtDateTime(d.createdAt) + '</div></div>';
-  h += '<div class="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 text-center">';
-  h += '<div class="p-3"><div class="text-[10px] uppercase tracking-wider text-slate-500">On payslip</div><div class="text-base font-semibold mt-0.5">' + (d.amountShown != null ? fmt$(d.amountShown) : '—') + '</div><div class="text-[10px] text-slate-500 truncate">' + esc(d.lineLabel || '—') + '</div></div>';
-  h += '<div class="p-3"><div class="text-[10px] uppercase tracking-wider text-slate-500">Employee expects</div><div class="text-base font-semibold mt-0.5">' + (d.amountExpected != null ? fmt$(d.amountExpected) : '<span class="text-slate-400">Not sure</span>') + '</div></div>';
-  h += '<div class="p-3 bg-violet-50 dark:bg-violet-950/30"><div class="text-[10px] uppercase tracking-wider text-violet-700 dark:text-violet-300">Claimed owed</div><div class="text-base font-bold text-violet-700 dark:text-violet-300 mt-0.5">' + (d.claimAmount != null ? fmt$(d.claimAmount) : '—') + '</div></div>';
-  h += '</div>';
-  if (d.affectedDates && d.affectedDates.length) {
-    h += '<div class="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 text-xs"><span class="text-slate-500">Affected dates:</span> ' + d.affectedDates.map(function (x) { return '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-mono text-[11px] mr-1">' + fmtDate(x) + '</span>'; }).join('') + '</div>';
+  if (d.corrections && d.corrections.length) h += dspCorrectionsBlock(d, emp, isOpen);
+  else {
+    h += '<div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden mb-4">';
+    h += '<div class="px-4 py-3 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between"><div class="text-sm font-semibold">' + c.icon + ' ' + esc(c.label) + '</div><div class="text-[11px] text-slate-500">Filed ' + fmtDateTime(d.createdAt) + '</div></div>';
+    h += '<div class="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 text-center">';
+    h += '<div class="p-3"><div class="text-[10px] uppercase tracking-wider text-slate-500">On payslip</div><div class="text-base font-semibold mt-0.5">' + (d.amountShown != null ? fmt$(d.amountShown) : '—') + '</div><div class="text-[10px] text-slate-500 truncate">' + esc(d.lineLabel || '—') + '</div></div>';
+    h += '<div class="p-3"><div class="text-[10px] uppercase tracking-wider text-slate-500">Employee expects</div><div class="text-base font-semibold mt-0.5">' + (d.amountExpected != null ? fmt$(d.amountExpected) : '<span class="text-slate-400">Not sure</span>') + '</div></div>';
+    h += '<div class="p-3 bg-violet-50 dark:bg-violet-950/30"><div class="text-[10px] uppercase tracking-wider text-violet-700 dark:text-violet-300">Claimed owed</div><div class="text-base font-bold text-violet-700 dark:text-violet-300 mt-0.5">' + (d.claimAmount != null ? fmt$(d.claimAmount) : '—') + '</div></div>';
+    h += '</div>';
+    if (d.affectedDates && d.affectedDates.length) {
+      h += '<div class="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 text-xs"><span class="text-slate-500">Affected dates:</span> ' + d.affectedDates.map(function (x) { return '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-mono text-[11px] mr-1">' + fmtDate(x) + '</span>'; }).join('') + '</div>';
+    }
+    h += '</div>';
   }
-  h += '</div>';
-
   // Conversation
   h += '<div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Conversation & history</div>';
   h += '<div class="space-y-3 mb-4">';
@@ -304,14 +311,15 @@ function renderDisputeDetail() {
     h += '<div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Decision</div>';
     h += '<div class="text-xs text-slate-500 mb-3">' + (d.assignedTo ? 'Handled by <strong class="text-slate-800 dark:text-slate-200">' + esc(d.assignedTo.name) + '</strong>' : 'Not yet assigned') + ' · ' + (d.status === 'needs_info' ? 'clock paused — waiting on employee' : 'respond ' + (disputeIsOverdue(d) ? '<span class="text-red-600 font-semibold">overdue since ' + fmtDateTime(d.dueAt) + '</span>' : 'by ' + fmtDateTime(d.dueAt))) + '</div>';
     if (d.status === 'submitted' || !d.assignedTo) h += '<button onclick="dspStartReview()" class="w-full mb-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">▶ Take ownership & start review</button>';
-    h += '<div class="grid grid-cols-2 gap-2"><button onclick="dspApprove()" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">✓ Approve & correct</button><button onclick="dspReject()" class="px-3 py-2 rounded-lg bg-white dark:bg-slate-800 border border-red-300 dark:border-red-900 text-red-600 text-xs font-semibold hover:bg-red-50 dark:hover:bg-red-950/30">✕ Not approved</button></div>';
+    if (d.corrections) h += '<button onclick="dspApproveTimesheet()" class="w-full mb-2 px-3 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">✓ Approve & update timesheet</button><button onclick="dspReject()" class="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-800 border border-red-300 dark:border-red-900 text-red-600 text-xs font-semibold hover:bg-red-50 dark:hover:bg-red-950/30">✕ Not approved</button>';
+    else h += '<div class="grid grid-cols-2 gap-2"><button onclick="dspApprove()" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">✓ Approve & correct</button><button onclick="dspReject()" class="px-3 py-2 rounded-lg bg-white dark:bg-slate-800 border border-red-300 dark:border-red-900 text-red-600 text-xs font-semibold hover:bg-red-50 dark:hover:bg-red-950/30">✕ Not approved</button></div>';
   } else {
     var r = d.resolution;
     if (d.status === 'withdrawn') h += '<div class="text-sm">Withdrawn by the employee on ' + fmtDateTime(d.updatedAt) + '.</div>';
     else if (r) {
       var good = r.outcome !== 'rejected';
       h += '<div class="text-[10px] font-bold uppercase tracking-wider ' + (good ? 'text-emerald-600' : 'text-red-600') + ' mb-1">' + (r.outcome === 'approved' ? 'Approved in full' : r.outcome === 'partial' ? 'Partially approved' : 'Not approved') + '</div>';
-      if (good) h += '<div class="text-2xl font-bold text-emerald-600">' + fmt$(r.amount || 0) + '</div><div class="text-xs text-slate-500 mb-2">' + (r.amount > 0 ? 'credited on ' + esc(periodLabelById(r.targetPeriodId)) + ' payroll' : 'records corrected, no separate credit') + '</div>';
+      if (good) h += '<div class="text-2xl font-bold text-emerald-600">' + (r.amount > 0 ? fmt$(r.amount) : (r.appliedDates ? r.appliedDates.length + ' day' + (r.appliedDates.length > 1 ? 's' : '') + ' updated' : fmt$(0))) + '</div><div class="text-xs text-slate-500 mb-2">' + (r.amount > 0 ? 'credited on ' + esc(periodLabelById(r.targetPeriodId)) + ' payroll' : (r.appliedDates ? 'timesheet corrected · payslip recalculates' : 'records corrected, no separate credit')) + '</div>';
       h += '<div class="text-xs bg-slate-50 dark:bg-slate-800 rounded-lg p-2.5 whitespace-pre-wrap">' + esc(r.note) + '</div>';
       h += '<div class="text-[11px] text-slate-500 mt-2">' + esc(r.by) + ' · ' + fmtDateTime(r.at) + '</div>';
       if (d.rating) h += '<div class="text-xs mt-2">Employee feedback: ' + (d.rating === 'up' ? '👍 satisfied' : '👎 not satisfied') + '</div>';
@@ -492,6 +500,7 @@ async function dspReopen() {
   var msg = 'The dispute goes back to "In review".';
   if (adj && adj.status === 'scheduled') msg += ' The scheduled ' + fmt$(adj.amount) + ' credit will be cancelled.';
   if (adj && adj.status === 'paid') msg += ' The ' + fmt$(adj.amount) + ' credit was already paid and stays on record.';
+  if (d.resolution && d.resolution.appliedDates) msg += ' Timesheet changes already applied stay as they are; edit them on the Timesheets page if needed.';
   var ok = await confirmDialog('Reopen ' + d.ticketNo + '?', msg, { confirmText: 'Reopen' });
   if (!ok) return;
   if (adj && adj.status === 'scheduled') adj.status = 'void';
@@ -501,6 +510,133 @@ async function dspReopen() {
   saveState();
   addLog('UPDATE', 'Dispute', d.id, 'Reopened ' + d.ticketNo, { ticket: d.ticketNo });
   renderDisputeDetail(); refreshNavBadges();
+}
+
+/* =================================================================
+   TIMESHEET CORRECTIONS
+   ================================================================= */
+function findAttendance(empId, date, attId) {
+  for (var i = 0; i < state.attendance.length; i++) { var a = state.attendance[i]; if (attId && a.id === attId) return a; }
+  for (var j = 0; j < state.attendance.length; j++) { var b = state.attendance[j]; if (b.empId === empId && b.date === date) return b; }
+  return null;
+}
+function dspCorrectionsBlock(d, emp, isOpen) {
+  var period = getPeriodById(d.periodId);
+  var applied = (d.resolution && d.resolution.appliedDates) || [];
+  var h = '<div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden mb-4">';
+  h += '<div class="px-4 py-3 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-2"><div class="text-sm font-semibold">🕘 Timesheet correction' + (d.reason ? ' <span class="font-normal text-slate-500">· ' + esc(tsReasonLabel(d.reason)) + '</span>' : '') + '</div><div class="text-[11px] text-slate-500">Filed ' + fmtDateTime(d.createdAt) + '</div></div>';
+  h += '<table class="w-full text-xs"><thead class="text-[10px] uppercase tracking-wider text-slate-500"><tr>' + (isOpen ? '<th class="pl-4 py-2 w-6"></th>' : '') + '<th class="px-3 py-2 text-left">Day</th><th class="px-3 py-2 text-left">On timesheet now</th><th class="px-3 py-2 text-left">Requested</th><th class="px-3 py-2 text-right">Late / UT</th></tr></thead><tbody>';
+  d.corrections.forEach(function (c) {
+    var rec = findAttendance(d.empId, c.date, c.attId);
+    var next = correctedEntry(emp, rec, c.after, c.date);
+    var on = dspPicked[c.date] !== false;
+    h += '<tr class="border-t border-slate-100 dark:border-slate-800 ' + (isOpen && !on ? 'opacity-40' : '') + '">';
+    if (isOpen) h += '<td class="pl-4 py-2"><input type="checkbox" class="rounded" ' + (on ? 'checked' : '') + ' onchange="dspPicked[\'' + c.date + '\']=this.checked;refreshOpenDisputeModal()" title="Include this day"></td>';
+    h += '<td class="px-3 py-2 font-medium whitespace-nowrap">' + weekdayOf(c.date) + ' ' + fmtDate(c.date).replace(/, \d{4}$/, '') + '</td>';
+    h += '<td class="px-3 py-2 font-mono text-slate-500">' + fmtPunches(rec) + '</td>';
+    h += '<td class="px-3 py-2 font-mono font-semibold text-emerald-700 dark:text-emerald-400">' + fmtPunches(c.after) + (applied.indexOf(c.date) >= 0 ? ' <span class="font-sans text-[10px]">✓ applied</span>' : '') + '</td>';
+    h += '<td class="px-3 py-2 text-right whitespace-nowrap">' + ((rec && (rec.late || rec.ut)) || next.late || next.ut ? '<span class="text-slate-400 line-through">' + (rec ? (rec.late || 0) + 'm/' + (rec.ut || 0) + 'm' : '—') + '</span> → ' + next.late + 'm/' + next.ut + 'm' : '—') + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  if (isOpen && period) {
+    var picked = d.corrections.filter(function (c) { return dspPicked[c.date] !== false; });
+    var info = dspTimesheetCredit(d, emp, picked);
+    h += '<div class="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 text-xs bg-white dark:bg-slate-900">';
+    if (info.final) h += 'Payroll for ' + esc(period.label) + ' is finalized. Approving adds <strong class="text-emerald-600">' + fmt$(info.credit) + '</strong> as a credit on the next open payroll.';
+    else h += 'Payroll for ' + esc(period.label) + ' is still open. Approving updates the timesheet and the payslip recalculates (<strong class="' + (info.diff >= 0 ? 'text-emerald-600' : 'text-amber-600') + '">' + (info.diff >= 0 ? '+' : '−') + fmt$(Math.abs(info.diff)) + '</strong> net).';
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+function dspTimesheetCredit(d, emp, picked) {
+  var period = getPeriodById(d.periodId);
+  var final = isPeriodFinalized(d.branchId, d.periodId);
+  var imp = correctionImpact(emp, period, picked);
+  if (!final) return { final: false, credit: 0, diff: imp.diff };
+  var ps = getPayslip(emp, d.periodId);
+  var credit = Math.round((imp.after.netPay - ps.p.netPay) * 100) / 100;
+  return { final: true, credit: credit > 0 ? credit : 0, diff: credit };
+}
+
+/* Approve a timesheet correction: write the punches, credit any
+   difference on a finalized payroll, and tell the employee. */
+async function dspApproveTimesheet(id) {
+  var d = getDispute(id || openDisputeId);
+  if (!d || !d.corrections || !disputeIsOpen(d)) return;
+  if (!canAccessBranch(d.branchId)) { toast('Access denied.', 'red'); return; }
+  var emp = getEmployee(d.empId); if (!emp) return;
+  var fromModal = !id || id === openDisputeId;
+  var picked = d.corrections.filter(function (c) { return !fromModal || dspPicked[c.date] !== false; });
+  if (!picked.length) { toast('Tick at least one day to approve.', 'amber'); return; }
+  var info = dspTimesheetCredit(d, emp, picked);
+  var targets = openPeriodsForBranch(d.branchId);
+  if (info.credit > 0 && !targets.length) { errorDialog('No open payroll period', 'The next payroll periods are already finalized for this branch, so the credit has nowhere to go.'); return; }
+  var dayTxt = picked.map(function (c) { return fmtDate(c.date).replace(/, \d{4}$/, ''); }).join(', ');
+  var msg = 'Approved. Your timesheet for ' + dayTxt + ' is updated.' + (info.credit > 0 ? ' ' + fmt$(info.credit) + ' will be added to your ' + targets[0].label + ' pay.' : '');
+  var inputCls = 'w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900';
+  var r = await Swal.fire({
+    title: 'Approve ' + d.ticketNo + '?',
+    html: '<div class="text-left text-sm space-y-3"><div class="text-xs text-slate-600">' + esc(emp.name) + ' · ' + picked.length + ' day' + (picked.length > 1 ? 's' : '') + ': ' + picked.map(function (c) { return esc(fmtDate(c.date).replace(/, \d{4}$/, '')) + ' → ' + esc(c.after.timeIn + '–' + c.after.timeOut) + (c.after.ot ? ' +' + c.after.ot + 'h OT' : ''); }).join('; ') + '</div>' +
+      (info.final ? '<div class="text-xs text-emerald-700">Credit on ' + esc(targets[0] ? targets[0].label : '') + ': <strong>' + fmt$(info.credit) + '</strong></div>' : '') +
+      '<div><label class="block text-xs font-semibold mb-1">Message to ' + esc(emp.name.split(' ')[0]) + '</label><textarea id="swNote" rows="3" class="' + inputCls + '">' + esc(msg) + '</textarea></div></div>',
+    showCancelButton: true, confirmButtonText: 'Approve & update', confirmButtonColor: '#059669', reverseButtons: true, focusConfirm: true,
+    preConfirm: function () { var n = document.getElementById('swNote').value.trim(); if (!n) { Swal.showValidationMessage('Add a short message for the employee.'); return false; } return n; }
+  });
+  if (!r.isConfirmed) return;
+  var note = r.value, u = currentUser(), now = new Date().toISOString();
+
+  picked.forEach(function (c) {
+    var rec = findAttendance(d.empId, c.date, c.attId);
+    var entry = correctedEntry(emp, rec, c.after, c.date);
+    entry.notes = ((rec && rec.notes) ? rec.notes + ' · ' : '') + 'Corrected via ' + d.ticketNo;
+    entry.updatedAt = now;
+    if (rec) {
+      for (var i = 0; i < state.attendance.length; i++) if (state.attendance[i].id === rec.id) state.attendance[i] = entry;
+    } else {
+      entry.id = uid(); entry.createdAt = now; entry.source = 'correction';
+      state.attendance.push(entry);
+    }
+  });
+  var adjId = null;
+  if (info.credit > 0) {
+    adjId = uid();
+    state.adjustments.push({ id: adjId, empId: d.empId, branchId: d.branchId, periodId: targets[0].id, amount: info.credit, label: 'Timesheet correction ' + d.ticketNo, disputeId: d.id, status: 'scheduled', createdAt: now, createdBy: u ? u.name : null });
+  }
+  if (!d.assignedTo && u) d.assignedTo = { id: u.id, name: u.name };
+  d.status = 'resolved';
+  d.resolution = { outcome: picked.length < d.corrections.length ? 'partial' : 'approved', amount: info.credit, targetPeriodId: info.credit > 0 ? targets[0].id : null, note: note, by: staffName(), at: now, adjustmentId: adjId, appliedDates: picked.map(function (c) { return c.date; }) };
+  d.messages.push({ id: uid(), from: 'staff', authorName: staffName(), text: note, internal: false, ts: now });
+  disputePushEvent(d, 'Approved — timesheet updated (' + picked.length + ' day' + (picked.length > 1 ? 's' : '') + ')' + (info.credit > 0 ? ', ' + fmt$(info.credit) + ' credit' : ''), staffName());
+  d.staffLastSeen = now;
+  if (!saveState()) return;
+  addLog('APPROVE', 'Dispute', d.id, 'Approved timesheet correction ' + d.ticketNo + ' for ' + emp.name + ' (' + dayTxt + ')', { ticket: d.ticketNo, days: picked.length, credit: info.credit });
+  toast('Timesheet updated · ' + d.ticketNo);
+  if (openDisputeId === d.id) renderDisputeDetail();
+  renderCurrentPage();
+}
+
+/* Inbox shown on the Timesheets page: approve without leaving it */
+function renderCorrectionInbox() {
+  var list = scopedDisputes().filter(function (d) { return d.corrections && disputeIsOpen(d); })
+    .sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt); });
+  if (!list.length) return '';
+  var h = '<div class="bg-white dark:bg-slate-900 rounded-xl border border-orange-300 dark:border-orange-900 shadow-sm overflow-hidden mb-5">';
+  h += '<div class="px-4 py-3 bg-orange-50 dark:bg-orange-950/30 border-b border-orange-200 dark:border-orange-900 flex items-center justify-between gap-2"><div><div class="font-semibold text-sm">🕘 ' + list.length + ' timesheet correction' + (list.length > 1 ? 's' : '') + ' from employees</div><div class="text-[11px] text-slate-500">Approving writes the requested punches to the timesheet. Pay recalculates automatically.</div></div></div>';
+  list.forEach(function (d) {
+    var e = getEmployee(d.empId) || { name: '?', empId: '' };
+    h += '<div class="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800 last:border-0">';
+    h += '<div class="w-44 min-w-0"><div class="text-xs font-semibold truncate">' + esc(e.name) + '</div><div class="text-[10px] text-slate-500"><span class="font-mono">' + esc(d.ticketNo) + '</span> · ' + relTime(d.createdAt) + (d.status === 'needs_info' ? ' · <span class="text-violet-600">awaiting reply</span>' : '') + '</div></div>';
+    h += '<div class="flex-1 min-w-[220px] text-xs space-y-0.5">';
+    d.corrections.forEach(function (c) {
+      var rec = findAttendance(d.empId, c.date, c.attId);
+      h += '<div><span class="inline-block w-24 font-medium">' + weekdayOf(c.date) + ' ' + fmtDate(c.date).replace(/, \d{4}$/, '') + '</span><span class="font-mono text-slate-400">' + fmtPunches(rec) + '</span> <span class="text-slate-400">→</span> <span class="font-mono font-semibold text-emerald-700 dark:text-emerald-400">' + fmtPunches(c.after) + '</span></div>';
+    });
+    h += '<div class="text-[11px] text-slate-500 truncate">' + esc(d.description || '') + (d.attachments && d.attachments.length ? ' · 📎 ' + d.attachments.length : '') + '</div></div>';
+    h += '<div class="flex gap-1.5 shrink-0"><button onclick="openDisputeDetail(\'' + d.id + '\')" class="px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">Review</button>' +
+      '<button onclick="dspApproveTimesheet(\'' + d.id + '\')" class="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">✓ Approve</button></div>';
+    h += '</div>';
+  });
+  return h + '</div>';
 }
 
 function showPayslipForDispute() {

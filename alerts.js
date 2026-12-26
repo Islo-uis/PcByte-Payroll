@@ -54,7 +54,7 @@
   }
 
    // ---------------- toast() ----------------
-  // Non-blocking centered notification with auto-dismiss.
+  // Non-blocking corner notification with auto-dismiss.
   window.toast = function (msg, type) {
     type = type || 'success';
     var icon = 'success';
@@ -62,22 +62,24 @@
     else if (type === 'amber' || type === 'warning') icon = 'warning';
     else if (type === 'info') icon = 'info';
 
-    Swal.fire(merge(baseConfig(), {
+    // A real toast: corner, non-blocking, doesn't steal focus or need a click.
+    var dark = themeIsDark();
+    Swal.fire({
+      toast: true,
+      position: 'top-end',
       icon: icon,
       title: msg,
       showConfirmButton: false,
-      timer: 2500,
+      timer: 2800,
       timerProgressBar: true,
-      allowOutsideClick: true,
-      allowEscapeKey: true,
+      background: dark ? '#0f172a' : '#ffffff',
+      color: dark ? '#f1f5f9' : '#0f172a',
+      customClass: { popup: 'rounded-xl shadow-lg border border-slate-200 dark:border-slate-800 text-sm' },
       didOpen: function (el) {
         el.addEventListener('mouseenter', Swal.stopTimer);
         el.addEventListener('mouseleave', Swal.resumeTimer);
-      },
-      customClass: {
-        popup: 'rounded-xl shadow-xl border border-slate-200 dark:border-slate-800'
       }
-    }));
+    });
   };
 
   // ---------------- confirmDialog() ----------------
