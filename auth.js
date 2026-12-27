@@ -35,8 +35,7 @@ function getLeaveType(id) { for (var i = 0; i < LEAVE_TYPES.length; i++) if (LEA
 function isPaidLeaveType(id) { var t = getLeaveType(id); return !!(t && t.paid); }
 function leaveTypeLabel(id) { var t = getLeaveType(id); return t ? t.label : (id || '—'); }
 function leaveTypeBadge(id) {
-  var cls = isPaidLeaveType(id) ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
-  return '<span class="text-[10px] px-2 py-0.5 rounded-full ' + cls + '">' + esc(leaveTypeLabel(id)) + '</span>';
+  return '<span class="st st-' + (isPaidLeaveType(id) ? 'purple' : 'slate') + '"><b>' + esc(leaveTypeLabel(id)) + '</b></span>';
 }
 var LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
 

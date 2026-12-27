@@ -74,7 +74,8 @@ var CHIP = {
   ink: 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
 };
 function chip(text, tone, ico) {
-  return '<span class="inline-flex items-center gap-1 h-[22px] px-2 rounded-[5px] text-[11.5px] font-medium whitespace-nowrap ' + (CHIP[tone] || CHIP.slate) + '">' + (ico ? icon(ico, '!w-3.5 !h-3.5') : '') + esc(text) + '</span>';
+  if (tone === 'ink') return '<span class="inline-flex items-center gap-1 h-[22px] px-2 rounded-[5px] text-[11.5px] font-medium whitespace-nowrap ' + CHIP.ink + '">' + (ico ? icon(ico, '!w-3.5 !h-3.5') : '') + esc(text) + '</span>';
+  return '<span class="st st-' + statusTone(tone) + '">' + (ico ? icon(ico, '!w-3.5 !h-3.5') : '') + '<b>' + esc(text) + '</b></span>';
 }
 function avatar(name, size) {
   size = size || 26;

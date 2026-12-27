@@ -239,12 +239,19 @@ function disputeStatusBadge(status, forStaff) {
   var label = forStaff && s.staffLabel ? s.staffLabel : s.label;
   return statusDot(s.color, label);
 }
-/* Quiet status marker: a small dot plus plain text. Colour carries meaning only. */
-var DOT_COLOR = { emerald: 'bg-emerald-500', green: 'bg-emerald-500', amber: 'bg-amber-500', orange: 'bg-amber-500', red: 'bg-red-500',
-  blue: 'bg-blue-500', violet: 'bg-blue-500', cyan: 'bg-pink-400', slate: 'bg-slate-300 dark:bg-slate-600' };
+/* Status pill: a soft tinted highlight with a coloured dot, so state reads at a glance.
+   Colour names from the status maps are folded onto a small set of tones. */
+var STATUS_TONE = { emerald: 'green', green: 'green', amber: 'amber', yellow: 'amber', orange: 'orange', red: 'red', rose: 'red',
+  blue: 'blue', sky: 'blue', violet: 'purple', purple: 'purple', indigo: 'purple', cyan: 'teal', teal: 'teal', slate: 'slate', muted: 'muted' };
+function statusTone(color) { return STATUS_TONE[color] || 'slate'; }
 function statusDot(color, label, muted) {
-  return '<span class="inline-flex items-center gap-1.5 text-[12px] leading-tight ' + (muted ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-300') + '">' +
-    '<span class="w-1.5 h-1.5 rounded-full shrink-0 ' + (DOT_COLOR[color] || DOT_COLOR.slate) + '"></span>' + esc(label) + '</span>';
+  var tone = muted ? 'muted' : statusTone(color);
+  if (!label) return '<span class="st-dot st-' + tone + '"></span>';
+  return '<span class="st st-' + tone + '" title="' + esc(label) + '"><i></i><b>' + esc(label) + '</b></span>';
+}
+/* Same pill without the dot, for labels that are categories rather than states */
+function statusTag(color, label) {
+  return '<span class="st st-' + statusTone(color) + '"><b>' + esc(label) + '</b></span>';
 }
 
 function nextDisputeTicketNo() {

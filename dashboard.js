@@ -14,7 +14,7 @@ var UI = {
   card: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg',
   head: 'card-head flex items-center justify-between gap-3 px-4 h-12 border-b border-slate-200 dark:border-slate-800 rounded-t-lg',
   title: 'text-[13.5px] font-semibold',
-  btn: 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[12.5px] font-medium whitespace-nowrap',
+  btn: 'ui-btn inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[12.5px] font-medium whitespace-nowrap',
   primary: 'bg-blue-600 hover:bg-blue-700 text-white',
   ghost: 'border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200',
   link: 'text-[12.5px] font-medium text-blue-600 dark:text-blue-400 hover:underline underline-offset-4'
@@ -259,7 +259,7 @@ function dashToday(emps) {
   var rows = emps.map(function (e) {
     var r = rec[e.id], st, tone, order;
     if (r && r.dayStatus === 'present') { st = 'In ' + (r.timeIn || '—') + (r.timeOut ? ' – ' + r.timeOut : ''); tone = r.late ? 'amber' : 'emerald'; order = 1; if (r.late) st += ' · ' + r.late + 'm late'; }
-    else if (r && r.dayStatus === 'leave') { st = 'On leave'; tone = 'violet'; order = 2; }
+    else if (r && r.dayStatus === 'leave') { st = 'On leave'; tone = 'cyan'; order = 2; }
     else if (r && r.dayStatus === 'absent') { st = 'Absent'; tone = 'red'; order = 0; }
     else if (isRestDay(e, t)) { st = 'Rest day'; tone = 'slate'; order = 4; }
     else { st = 'Not in yet'; tone = 'slate'; order = 3; }

@@ -5,9 +5,9 @@
    "sending" writes to the outbox and marks it delivered. The gateway
    and scheduler come later with the backend. Data: state.isp.
    ================================================================= */
-var ispFilter = { q: '', status: 'all', bill: 'unpaid', chan: 'all', msg: 'all' };
+var ispFilter = { q: '', status: 'all', bill: 'unpaid', chan: 'all', msg: 'all', area: 'all', plan: 'all', sort: 'name', billQ: '', billSort: 'due', msgQ: '', msgSort: 'new' };
 var ispTplId = null, ispPreviewSub = null;
-var ISP_VARS = ['first_name', 'name', 'account', 'plan', 'amount', 'balance', 'due_date', 'period', 'days_late', 'suspend_date', 'reference', 'install_date', 'company', 'pay_link'];
+var ISP_VARS = ['first_name', 'name', 'account', 'plan', 'amount', 'balance', 'due_date', 'period', 'days_late', 'suspend_date', 'reference', 'install_date', 'company', 'pay_link', 'area', 'total_due', 'soa_link'];
 var ISP_TRIGGERS = {
   issued: { label: 'Bill is issued', offset: -10 },
   before_due: { label: 'Days before the due date' },
@@ -28,17 +28,59 @@ var ISP_STATUS = {
 function ispDays(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5); }
 function ispAdd(iso, n) { var d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoDay(d); }
 function ispPeso(n) { return fmt$(n).replace(/\.00$/, ''); }
-function ispD() { if (!state.isp) ispSeed(); return state.isp; }
+function ispD() { if (!state.isp) ispSeed(); if (!state.isp.areas) ispMigrate(); return state.isp; }
+var ISP_AREAS = ['Poblacion', 'San Isidro', 'Mabini', 'Rizal', 'Bonifacio', 'Sampaguita'];
+/* Older saved data: add service areas, statement settings and SOA attachments */
+function ispMigrate() {
+  var D = state.isp;
+  D.areas = ISP_AREAS.map(function (n, i) { return { id: 'ar' + (i + 1), name: n }; });
+  D.subscribers.forEach(function (s, i) {
+    if (s.areaId) return;
+    s.areaId = ispGuessArea(s.address, i);
+  });
+  var S = D.settings;
+  if (S.attachSoa == null) S.attachSoa = true;
+  if (!S.soa) S.soa = { legalName: 'PcByte Computers Corp.', address: 'Main office, Poblacion', tin: '000-000-000-00000', hotline: '(02) 8123 4567', email: S.fromEmail || 'billing@example.com', reconnectFee: 150, cutAfter: 10 };
+  // Bill-ready emails carry the statement of account
+  D.outbox.forEach(function (m) {
+    if (m.channel !== 'email' || m.soa || m.rule !== 'Bill ready') return;
+    var v = D.invoices.filter(function (x) { return x.subId === m.subId && m.subject.indexOf(x.period) >= 0; })[0];
+    if (v) m.soa = v.id;
+  });
+  saveState();
+}
+function ispGuessArea(address, i) {
+  var a = String(address || '').toLowerCase(), match = { 'poblacion': 'ar1', 'san isidro': 'ar2', 'mabini': 'ar3', 'rizal': 'ar4', 'bonifacio': 'ar5', 'sampaguita': 'ar6' };
+  for (var k in match) if (a.indexOf(k) >= 0) return match[k];
+  return 'ar' + (1 + (i % 6));
+}
+function ispArea(id) { var a = ispD().areas; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return { id: '', name: 'No area' }; }
+function ispAreaName(s) { return ispArea(s.areaId).name; }
 function ispPlan(id) { var p = ispD().plans; for (var i = 0; i < p.length; i++) if (p[i].id === id) return p[i]; return { name: '—', price: 0, speed: 0 }; }
 function ispSub(id) { var s = ispD().subscribers; for (var i = 0; i < s.length; i++) if (s[i].id === id) return s[i]; return null; }
 function ispTpl(id) { var t = ispD().templates; for (var i = 0; i < t.length; i++) if (t[i].id === id) return t[i]; return null; }
 function ispInv(id) { var v = ispD().invoices; for (var i = 0; i < v.length; i++) if (v[i].id === id) return v[i]; return null; }
-function ispSubs() {
-  var u = currentUser(), ctx = getBranchContext();
+/* Subscribers this user can see. The area dropdown narrows it further unless allAreas is set. */
+function ispSubs(allAreas) {
+  var u = currentUser(), ctx = getBranchContext(), area = allAreas ? 'all' : ispFilter.area;
   return ispD().subscribers.filter(function (s) {
+    if (area !== 'all' && s.areaId !== area) return false;
     if (u && u.role !== 'admin') return !s.branchId || s.branchId === u.branchId;
     return !ctx || ctx === 'all' || !s.branchId || s.branchId === ctx;
   });
+}
+/* Area dropdown shown in the page header of every Internet list */
+function ispAreaSelect() {
+  var all = ispSubs(true), n = {};
+  all.forEach(function (s) { n[s.areaId] = (n[s.areaId] || 0) + 1; });
+  return '<label class="head-select" title="Service area">' + icon('pin', 'text-slate-400') +
+    '<select onchange="ispFilter.area=this.value;renderIsp();refreshIspBadges()" aria-label="Service area">' +
+    '<option value="all">All areas</option>' + ispD().areas.map(function (a) { return '<option value="' + a.id + '"' + (ispFilter.area === a.id ? ' selected' : '') + '>' + esc(a.name) + ' (' + (n[a.id] || 0) + ')</option>'; }).join('') + '</select></label>';
+}
+function ispActions(extra) { setTopbarActions(ispAreaSelect() + (extra || '')); }
+function ispSel(key, opts, after) {
+  return '<select onchange="ispFilter.' + key + '=this.value;' + (after || 'renderIsp()') + '" class="' + FIELD + ' !h-9 md:!h-8 !w-auto !pr-8 !text-[13px] shrink-0">' +
+    opts.map(function (o) { return '<option value="' + o[0] + '"' + (ispFilter[key] === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
 }
 function ispInvoicesOf(subId) { return ispD().invoices.filter(function (v) { return v.subId === subId; }).sort(function (a, b) { return b.due.localeCompare(a.due); }); }
 function ispUnpaid(subId) { return ispD().invoices.filter(function (v) { return v.subId === subId && v.status !== 'paid'; }); }
@@ -88,7 +130,7 @@ function ispSeed() {
       email: parts[0] + '.' + parts[parts.length - 1] + '@example.com',
       address: (10 + Math.floor(rnd() * 190)) + ' ' + streets[i % streets.length],
       planId: planPick[i], billDay: 1 + Math.floor(rnd() * 28), status: status, installedAt: installed,
-      notify: { sms: i % 7 !== 4, email: i % 5 !== 2 }, branchId: (state.branches[i % 2] || {}).id || null, createdAt: installed + 'T09:00:00'
+      areaId: ispGuessArea((10 + i) + ' ' + streets[i % streets.length], i), notify: { sms: i % 7 !== 4, email: i % 5 !== 2 }, branchId: (state.branches[i % 2] || {}).id || null, createdAt: installed + 'T09:00:00'
     };
     subs.push(s);
     if (status === 'installing') return;
@@ -108,8 +150,9 @@ function ispSeed() {
     }
   });
   state.isp = {
-    plans: plans, subscribers: subs, invoices: invoices, outbox: [],
-    settings: { senderName: 'PcByte', smsProvider: '', emailProvider: '', fromEmail: 'billing@example.com', sendTime: '09:00', quietStart: '20:00', quietEnd: '08:00' },
+    plans: plans, subscribers: subs, invoices: invoices, outbox: [], areas: ISP_AREAS.map(function (n, i) { return { id: 'ar' + (i + 1), name: n }; }),
+    settings: { senderName: 'PcByte', smsProvider: '', emailProvider: '', fromEmail: 'billing@example.com', sendTime: '09:00', quietStart: '20:00', quietEnd: '08:00', attachSoa: true,
+      soa: { legalName: 'PcByte Computers Corp.', address: 'Main office, Poblacion', tin: '000-000-000-00000', hotline: '(02) 8123 4567', email: 'billing@example.com', reconnectFee: 150, cutAfter: 10 } },
     templates: [
       { id: 'tBillSms', name: 'Bill ready', channel: 'sms', body: '{{company}}: Hi {{first_name}}, your {{period}} bill of {{amount}} for {{account}} is ready. Due {{due_date}}. Pay via GCash, Maya or at any branch.' },
       { id: 'tBillEmail', name: 'Bill ready', channel: 'email', subject: 'Your {{company}} bill for {{period}}', body: 'Hi {{first_name}},\n\nYour bill for {{period}} is ready.\n\nAccount: {{account}}\nPlan: {{plan}}\nAmount due: {{amount}}\nDue date: {{due_date}}\n\nPay online at {{pay_link}}, by GCash or Maya, or at any branch.\n\nThank you,\n{{company}}' },
@@ -160,7 +203,9 @@ function ispSeedOutbox(rnd) {
         if (!r[ch] || !s.notify[ch]) return;
         var tpl = ch === 'sms' ? r.smsTpl : r.emailTpl; if (!tpl) return;
         var x = rnd(), st = x < 0.04 ? 'failed' : ch === 'email' && x < 0.62 ? 'opened' : 'delivered';
-        out.push(ispMakeMsg(s, tpl, ch, r.name, v, at, st));
+        var mm = ispMakeMsg(s, tpl, ch, r.name, v, at, st);
+        if (ch === 'email' && r.trigger === 'issued') mm.soa = v.id;
+        out.push(mm);
       });
     });
   });
@@ -176,7 +221,8 @@ function ispVars(s, inv) {
     amount: ispPeso(inv ? inv.amount : ispPlan(s.planId).price), balance: ispPeso(bal || (inv ? inv.amount : 0)),
     due_date: shortDate(inv ? inv.due : ispNextDue(s)), period: inv ? inv.period : MONTHS[new Date().getMonth()] + ' ' + new Date().getFullYear(),
     days_late: String(late || 3), suspend_date: shortDate(ispAdd(today(), 3)), reference: (inv && inv.ref) || '4829104571',
-    install_date: shortDate(s.installedAt), company: ispCompany(), pay_link: 'pay.example.com/' + s.acct
+    install_date: shortDate(s.installedAt), company: ispCompany(), pay_link: 'pay.example.com/' + s.acct,
+    area: ispAreaName(s), total_due: ispPeso(inv && inv.id && typeof ispSoaData === 'function' ? ispSoaData(inv).totalDue : bal), soa_link: 'pay.example.com/soa/' + s.acct
   };
 }
 function ispFill(text, vars) { return String(text || '').replace(/\{\{(\w+)\}\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }); }
@@ -187,9 +233,10 @@ function ispMakeMsg(s, tplId, ch, ruleName, inv, at, status) {
     error: status === 'failed' ? (ch === 'sms' ? 'Number unreachable' : 'Mailbox full') : '' };
 }
 /* Queue a message for a subscriber. Demo: marks it delivered a moment later. */
-function ispSend(s, tplId, ch, ruleName, inv) {
+function ispSend(s, tplId, ch, ruleName, inv, withSoa) {
   if (!tplId || !s.notify[ch]) return null;
   var m = ispMakeMsg(s, tplId, ch, ruleName, inv);
+  if (withSoa && ch === 'email' && inv && inv.id && ispD().settings.attachSoa) m.soa = inv.id;
   ispD().outbox.unshift(m);
   setTimeout(function () {
     m.status = 'delivered'; saveState();
@@ -202,7 +249,7 @@ function ispRunRule(trigger, s, inv) {
   ispD().rules.forEach(function (r) {
     if (!r.enabled || r.trigger !== trigger) return;
     if (r.sms && ispSend(s, r.smsTpl, 'sms', r.name, inv)) n++;
-    if (r.email && ispSend(s, r.emailTpl, 'email', r.name, inv)) n++;
+    if (r.email && ispSend(s, r.emailTpl, 'email', r.name, inv, trigger === 'issued')) n++;
   });
   return n;
 }
@@ -218,13 +265,14 @@ function renderIsp() {
   if (p === 'isp-automation') return ispRenderAutomation();
   if (p === 'isp-templates') return ispRenderTemplates();
   if (p === 'isp-outbox') return ispRenderOutbox();
+  if (p === 'isp-areas') return ispRenderAreas();
   ispRenderOverview();
 }
 function ispAddBtn() { return '<button onclick="ispOpenNewSub()" class="' + UI.btn + ' ' + UI.primary + ' !h-8 !px-3">' + icon('plus') + 'Add subscriber</button>'; }
 
 /* ---------- Overview ---------- */
 function ispRenderOverview() {
-  setTopbarActions(ispAddBtn());
+  ispActions(ispAddBtn());
   var subs = ispSubs(), ids = {}; subs.forEach(function (s) { ids[s.id] = 1; });
   var inv = ispD().invoices.filter(function (v) { return ids[v.subId]; });
   var t = today(), ym = t.slice(0, 7);
@@ -273,7 +321,8 @@ function ispRenderOverview() {
   });
   h += '</div></div></div>';
 
-  h += '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">';
+  h += '<div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">';
+  h += ispAreaCard(subs);
   h += cardOpen('Plan mix', '<button onclick="goto(\'isp-plans\')" class="' + UI.link + '">Plans</button>') + '<div class="p-4">' + hBars(ispD().plans.map(function (p) {
     var n = live.filter(function (s) { return s.planId === p.id; }).length;
     return { label: p.name + ' · ' + ispPeso(p.price), value: n, display: n + ' · ' + ispPeso(n * p.price) };
@@ -316,47 +365,137 @@ function ispMsgRow(m, compact) {
   return '<button onclick="ispOpenMsg(\'' + m.id + '\')" class="w-full text-left flex items-start gap-3 px-4 py-2.5 border-b border-slate-100 dark:border-slate-800/70 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40">' +
     '<span class="mt-0.5 text-slate-400">' + icon(m.channel === 'sms' ? 'sms' : 'mail') + '</span>' +
     '<span class="flex-1 min-w-0"><span class="flex items-baseline gap-2"><span class="text-[13px] font-medium truncate">' + esc(s.name) + '</span><span class="text-[12px] text-slate-400 truncate">' + esc(m.rule) + '</span></span>' +
-    '<span class="block text-[12px] text-slate-500 truncate">' + esc(m.subject || m.body) + '</span></span>' +
+    '<span class="block text-[12px] text-slate-500 truncate">' + (m.soa ? '<span class="text-slate-700 dark:text-slate-300">' + icon('file', '!w-3.5 !h-3.5 inline -mt-0.5') + ' SOA</span> · ' : '') + esc(m.subject || m.body) + '</span></span>' +
     '<span class="text-right shrink-0"><span class="block">' + statusDot(st[0], st[1]) + '</span><span class="block text-[11.5px] text-slate-400 mt-0.5">' + relTime(m.at) + '</span></span></button>';
 }
 
+/* ---------- Areas ---------- */
+function ispAreaStats(subs) {
+  return ispD().areas.map(function (a) {
+    var mine = subs.filter(function (s) { return s.areaId === a.id; });
+    var live = mine.filter(function (s) { var k = ispStatusOf(s); return k === 'active' || k === 'overdue'; });
+    var od = mine.filter(function (s) { return ispStatusOf(s) === 'overdue'; });
+    return { a: a, subs: mine, live: live.length, overdue: od.length, owed: mine.reduce(function (t, s) { return t + ispBalance(s); }, 0), mrr: live.reduce(function (t, s) { return t + ispPlan(s.planId).price; }, 0) };
+  });
+}
+function ispAreaCard(subs) {
+  var st = ispAreaStats(ispSubs(true)).filter(function (x) { return x.subs.length; }).sort(function (a, b) { return b.owed - a.owed || b.subs.length - a.subs.length; });
+  var h = cardOpen('By area', '<button onclick="goto(\'isp-areas\')" class="' + UI.link + '">Areas</button>');
+  st.slice(0, 6).forEach(function (x) {
+    var on = ispFilter.area === x.a.id;
+    h += '<button onclick="ispFilter.area=\'' + (on ? 'all' : x.a.id) + '\';renderIsp()" class="w-full flex items-center gap-3 px-4 py-2.5 text-left border-b border-slate-100 dark:border-slate-800/70 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40 ' + (on ? 'bg-blue-50/70 dark:bg-blue-950/30' : '') + '">' +
+      '<span class="text-slate-400">' + icon('pin') + '</span><span class="flex-1 min-w-0"><span class="block text-[13.5px] font-medium truncate">' + esc(x.a.name) + '</span><span class="block text-[12px] text-slate-500">' + x.live + ' active · ' + x.subs.length + ' total</span></span>' +
+      (x.overdue ? statusDot('red', x.overdue + ' overdue') : statusDot('emerald', 'Paid up')) + '</button>';
+  });
+  return h + '</div>';
+}
+function ispRenderAreas() {
+  ispActions('<button onclick="ispOpenArea()" class="' + UI.btn + ' ' + UI.primary + ' !h-8 !px-3">' + icon('plus') + 'New area</button>');
+  var st = ispAreaStats(ispSubs(true));
+  var key = ispFilter.areaSort || 'owed';
+  st.sort(function (a, b) { return key === 'name' ? a.a.name.localeCompare(b.a.name) : key === 'subs' ? b.subs.length - a.subs.length : key === 'overdue' ? b.overdue - a.overdue : b.owed - a.owed; });
+  var h = '<div class="flex flex-wrap items-center gap-2 mb-3"><span class="text-[12.5px] text-slate-500">' + icon('sort', 'inline -mt-0.5') + ' Sort</span>' +
+    ispSel('areaSort', [['owed', 'Most owed'], ['overdue', 'Most overdue'], ['subs', 'Most subscribers'], ['name', 'Name A–Z']]) + '</div>';
+  h += '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">';
+  st.forEach(function (x) {
+    h += '<div class="' + UI.card + ' p-4 flex flex-col">' +
+      '<div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="flex items-center gap-2 text-[15px] font-semibold">' + icon('pin', 'text-orange-500') + '<span class="truncate">' + esc(x.a.name) + '</span></div>' +
+      '<div class="text-[12.5px] text-slate-500 mt-0.5">' + x.subs.length + ' subscriber' + (x.subs.length === 1 ? '' : 's') + ' · ' + x.live + ' active</div></div>' +
+      (x.overdue ? statusDot('red', x.overdue + ' overdue') : statusDot('emerald', 'Paid up')) + '</div>' +
+      '<div class="grid grid-cols-2 gap-3 mt-4 text-[12.5px]"><div><div class="text-slate-500">Outstanding</div><div class="text-[16px] font-semibold tabular-nums ' + (x.owed ? 'text-red-600 dark:text-red-400' : '') + '">' + ispPeso(x.owed) + '</div></div>' +
+      '<div><div class="text-slate-500">Monthly recurring</div><div class="text-[16px] font-semibold tabular-nums">' + ispPeso(x.mrr) + '</div></div></div>' +
+      '<div class="flex flex-wrap gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">' +
+      '<button onclick="ispFilter.area=\'' + x.a.id + '\';ispFilter.status=\'all\';goto(\'isp-subscribers\')" class="' + UI.btn + ' ' + UI.ghost + ' flex-1 justify-center">' + icon('people') + 'Subscribers</button>' +
+      '<button onclick="ispFilter.area=\'' + x.a.id + '\';ispFilter.bill=\'unpaid\';goto(\'isp-billing\')" class="' + UI.btn + ' ' + UI.ghost + ' flex-1 justify-center">' + icon('receipt') + 'Unpaid bills</button>' +
+      '<button onclick="ispOpenArea(\'' + x.a.id + '\')" class="' + UI.btn + ' ' + UI.ghost + '" aria-label="Rename area">' + icon('edit') + '</button></div></div>';
+  });
+  document.getElementById('contentInner').innerHTML = h + '</div>';
+}
+function ispOpenArea(id) {
+  var a = id ? ispArea(id) : { name: '' };
+  openDialog(id ? 'Rename area' : 'New area', '<label class="' + LABEL + '">Area name</label><input id="ispAName" value="' + esc(a.name) + '" class="' + FIELD + '" placeholder="e.g. Brgy. San Roque">' +
+    '<div class="text-[12.5px] text-slate-500 mt-3">Areas group subscribers for billing runs, collections and field visits.</div>', dialogButtons('Save', "ispSaveArea('" + (id || '') + "')"));
+}
+function ispSaveArea(id) {
+  var n = val('ispAName'); if (!n) { toast('Give the area a name.', 'amber'); return; }
+  if (id) ispArea(id).name = n; else ispD().areas.push({ id: uid(), name: n });
+  closeDialog(); ispSave(); toast('Area saved.', 'green');
+}
+
 /* ---------- Subscribers ---------- */
+var ISP_SUB_SORTS = [['name', 'Name A–Z'], ['area', 'Area'], ['balance', 'Balance, highest'], ['late', 'Days late, most'], ['due', 'Next due, soonest'], ['newest', 'Newest first'], ['acct', 'Account no.']];
 function ispRenderSubscribers() {
-  setTopbarActions(ispAddBtn());
+  ispActions(ispAddBtn());
   var subs = ispSubs(), counts = { all: subs.length };
   subs.forEach(function (s) { var k = ispStatusOf(s); counts[k] = (counts[k] || 0) + 1; });
   var tabs = [['all', 'All'], ['active', 'Active'], ['overdue', 'Overdue'], ['suspended', 'Suspended'], ['installing', 'Installing'], ['cancelled', 'Cancelled']];
-  var h = '<div class="' + UI.card + ' overflow-hidden"><div class="card-head flex flex-wrap items-center gap-2 px-3 py-2.5 border-b border-slate-200 dark:border-slate-800">' +
-    '<div class="flex gap-1 overflow-x-auto no-scrollbar">' + tabs.map(function (t) {
+  var h = '<div class="' + UI.card + ' overflow-hidden"><div class="card-head px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2">' +
+    '<div class="flex gap-1 overflow-x-auto no-scrollbar -mx-1 px-1">' + tabs.map(function (t) {
       var on = ispFilter.status === t[0];
-      return '<button onclick="ispFilter.status=\'' + t[0] + '\';renderIsp()" class="h-8 px-2.5 rounded-md text-[13px] whitespace-nowrap ' + (on ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-medium' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800') + '">' + t[1] + ' <span class="' + (on ? 'opacity-70' : 'text-slate-400') + ' tabular-nums">' + (counts[t[0]] || 0) + '</span></button>';
+      return '<button onclick="ispFilter.status=\'' + t[0] + '\';renderIsp()" class="h-9 md:h-8 px-3 md:px-2.5 rounded-md text-[13px] whitespace-nowrap ' + (on ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-medium' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800') + '">' + t[1] + ' <span class="' + (on ? 'opacity-70' : 'text-slate-400') + ' tabular-nums">' + (counts[t[0]] || 0) + '</span></button>';
     }).join('') + '</div>' +
-    '<label class="relative flex-1 min-w-[180px] ml-auto max-w-xs"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">' + icon('search') + '</span><input value="' + esc(ispFilter.q) + '" oninput="ispFilter.q=this.value;ispPaintSubs()" placeholder="Name, account, phone, street" class="' + FIELD + ' !h-8 !pl-8"></label></div>' +
+    '<div class="flex flex-wrap items-center gap-2"><label class="relative flex-1 min-w-full sm:min-w-[200px]"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">' + icon('search') + '</span><input type="search" value="' + esc(ispFilter.q) + '" oninput="ispFilter.q=this.value;ispPaintSubs()" placeholder="Name, account, phone, street" class="' + FIELD + ' !h-10 md:!h-8 !pl-8"></label>' +
+    '<div class="flex gap-2 overflow-x-auto no-scrollbar w-full sm:w-auto">' +
+    ispSel('plan', [['all', 'Any plan']].concat(ispD().plans.map(function (p) { return [p.id, p.name]; })), 'ispPaintSubs()') +
+    ispSel('sort', ISP_SUB_SORTS.map(function (o) { return [o[0], 'Sort: ' + o[1]]; }), 'ispPaintSubs()') + '</div></div></div>' +
     '<div id="ispSubTable"></div></div>';
   document.getElementById('contentInner').innerHTML = h;
   ispPaintSubs();
 }
+function ispSortSubs(rows, key) {
+  var due = function (s) { return s.status === 'cancelled' || s.status === 'installing' ? '9999' : ispNextDue(s); };
+  return rows.sort(function (a, b) {
+    if (key === 'area') return ispAreaName(a).localeCompare(ispAreaName(b)) || a.name.localeCompare(b.name);
+    if (key === 'balance') return ispBalance(b) - ispBalance(a) || a.name.localeCompare(b.name);
+    if (key === 'late') return ispDaysLate(b) - ispDaysLate(a) || ispBalance(b) - ispBalance(a);
+    if (key === 'due') return due(a).localeCompare(due(b));
+    if (key === 'newest') return String(b.createdAt).localeCompare(String(a.createdAt));
+    if (key === 'acct') return a.acct.localeCompare(b.acct);
+    return a.name.localeCompare(b.name);
+  });
+}
 function ispPaintSubs() {
   var el = document.getElementById('ispSubTable'); if (!el) return;
   var w = ispFilter.q.toLowerCase().split(/\s+/).filter(Boolean);
-  var rows = ispSubs().filter(function (s) {
+  var rows = ispSortSubs(ispSubs().filter(function (s) {
     if (ispFilter.status !== 'all' && ispStatusOf(s) !== ispFilter.status) return false;
-    var hay = (s.name + ' ' + s.acct + ' ' + s.phone + ' ' + s.address + ' ' + s.email + ' ' + ispPlan(s.planId).name).toLowerCase();
+    if (ispFilter.plan !== 'all' && s.planId !== ispFilter.plan) return false;
+    var hay = (s.name + ' ' + s.acct + ' ' + s.phone + ' ' + s.address + ' ' + s.email + ' ' + ispPlan(s.planId).name + ' ' + ispAreaName(s)).toLowerCase();
     return w.every(function (x) { return hay.indexOf(x) >= 0; });
-  }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }), ispFilter.sort);
   if (!rows.length) { el.innerHTML = '<div class="px-4 py-14 text-center text-[13.5px] text-slate-500">No subscribers match.</div>'; return; }
+  var grouped = ispFilter.sort === 'area', lastArea = null;
   var th = 'px-3 py-2 text-left text-[12px] font-medium text-slate-500 whitespace-nowrap';
-  var h = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>' +
-    '<th class="' + th + ' !pl-4">Subscriber</th><th class="' + th + ' hidden md:table-cell">Plan</th><th class="' + th + '">Status</th><th class="' + th + ' hidden lg:table-cell">Next due</th><th class="' + th + ' text-right">Balance</th><th class="' + th + ' hidden sm:table-cell !pr-4 text-right">Notify</th></tr></thead><tbody>';
+  var h = '<div class="px-4 py-2 text-[12px] text-slate-500 border-b border-slate-100 dark:border-slate-800">' + rows.length + ' subscriber' + (rows.length === 1 ? '' : 's') + (ispFilter.area !== 'all' ? ' in ' + esc(ispArea(ispFilter.area).name) : '') + '</div>';
+  // Phones: one card per subscriber
+  h += '<div class="md:hidden divide-y divide-slate-100 dark:divide-slate-800">';
   rows.forEach(function (s) {
+    if (grouped && ispAreaName(s) !== lastArea) { lastArea = ispAreaName(s); h += '<div class="px-4 py-1.5 bg-slate-50 dark:bg-slate-800/50 text-[11.5px] font-semibold uppercase tracking-[.06em] text-slate-500">' + esc(lastArea) + '</div>'; }
+    var bal = ispBalance(s);
+    h += '<div class="px-4 py-3 active:bg-slate-50 dark:active:bg-slate-800/60" onclick="ispOpenSub(\'' + s.id + '\')">' +
+      '<div class="flex items-start gap-3">' + avatar(s.name, 36) + '<div class="flex-1 min-w-0"><div class="flex items-start justify-between gap-2"><div class="font-medium text-[14.5px] leading-snug truncate">' + esc(s.name) + '</div><div class="tabular-nums text-[14px] ' + (bal ? 'font-semibold' : 'text-slate-400') + '">' + ispPeso(bal) + '</div></div>' +
+      '<div class="text-[12.5px] text-slate-500 truncate"><span class="font-mono">' + esc(s.acct) + '</span> · ' + esc(ispPlan(s.planId).name) + '</div>' +
+      '<div class="text-[12.5px] text-slate-500 truncate">' + icon('pin', '!w-3.5 !h-3.5 inline -mt-0.5') + ' ' + esc(ispAreaName(s)) + ' · ' + esc(s.address) + '</div>' +
+      '<div class="flex items-center justify-between gap-2 mt-2">' + ispStatusDot(s) +
+      '<div class="flex gap-2" onclick="event.stopPropagation()"><a href="tel:' + esc(s.phone.replace(/\s/g, '')) + '" class="w-10 h-10 grid place-items-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300" aria-label="Call ' + esc(s.name) + '">' + icon('phone') + '</a>' +
+      (bal ? '<button onclick="ispOpenPayment(\'' + s.id + '\')" class="h-10 px-3 rounded-md bg-blue-600 text-white text-[13px] font-medium">Pay</button>' : '') + '</div></div></div></div></div>';
+  });
+  h += '</div>';
+  // Tablets and up: table
+  lastArea = null;
+  h += '<div class="hidden md:block overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>' +
+    '<th class="' + th + ' !pl-4">Subscriber</th><th class="' + th + '">Area</th><th class="' + th + ' hidden lg:table-cell">Plan</th><th class="' + th + '">Status</th><th class="' + th + ' hidden lg:table-cell">Next due</th><th class="' + th + ' text-right">Balance</th><th class="' + th + ' hidden xl:table-cell !pr-4 text-right">Notify</th></tr></thead><tbody>';
+  rows.forEach(function (s) {
+    if (grouped && ispAreaName(s) !== lastArea) { lastArea = ispAreaName(s); h += '<tr><td colspan="7" class="px-4 py-1.5 bg-slate-50 dark:bg-slate-800/50 text-[11.5px] font-semibold uppercase tracking-[.06em] text-slate-500">' + esc(lastArea) + '</td></tr>'; }
     var bal = ispBalance(s);
     h += '<tr onclick="ispOpenSub(\'' + s.id + '\')" class="border-b border-slate-100 dark:border-slate-800/70 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer">' +
-      '<td class="pl-4 pr-3 py-2.5"><div class="flex items-center gap-3">' + avatar(s.name, 28) + '<div class="min-w-0"><div class="font-medium truncate">' + esc(s.name) + '</div><div class="text-[12px] text-slate-500 truncate"><span class="font-mono">' + esc(s.acct) + '</span> · ' + esc(s.address) + '</div></div></div></td>' +
-      '<td class="px-3 py-2.5 hidden md:table-cell whitespace-nowrap">' + esc(ispPlan(s.planId).name) + ' <span class="text-slate-400">' + ispPeso(ispPlan(s.planId).price) + '</span></td>' +
+      '<td class="pl-4 pr-3 py-2.5"><div class="flex items-center gap-3">' + avatar(s.name, 28) + '<div class="min-w-0"><div class="font-medium truncate">' + esc(s.name) + '</div><div class="text-[12px] text-slate-500 truncate max-w-[280px]"><span class="font-mono">' + esc(s.acct) + '</span> · ' + esc(s.address) + '</div></div></div></td>' +
+      '<td class="px-3 py-2.5 whitespace-nowrap text-slate-600 dark:text-slate-300">' + esc(ispAreaName(s)) + '</td>' +
+      '<td class="px-3 py-2.5 hidden lg:table-cell whitespace-nowrap">' + esc(ispPlan(s.planId).name) + ' <span class="text-slate-400">' + ispPeso(ispPlan(s.planId).price) + '</span></td>' +
       '<td class="px-3 py-2.5 whitespace-nowrap">' + ispStatusDot(s) + '</td>' +
       '<td class="px-3 py-2.5 hidden lg:table-cell whitespace-nowrap text-slate-600 dark:text-slate-300">' + (s.status === 'cancelled' || s.status === 'installing' ? '<span class="text-slate-400">—</span>' : shortDate(ispNextDue(s))) + '</td>' +
       '<td class="px-3 py-2.5 text-right tabular-nums whitespace-nowrap ' + (bal ? 'font-medium' : 'text-slate-400') + '">' + ispPeso(bal) + '</td>' +
-      '<td class="px-3 py-2.5 pr-4 hidden sm:table-cell"><div class="flex justify-end gap-1.5">' +
+      '<td class="px-3 py-2.5 pr-4 hidden xl:table-cell"><div class="flex justify-end gap-1.5">' +
       '<span class="' + (s.notify.sms ? 'text-slate-700 dark:text-slate-200' : 'text-slate-300 dark:text-slate-700') + '" title="SMS ' + (s.notify.sms ? 'on' : 'off') + '">' + icon('sms') + '</span>' +
       '<span class="' + (s.notify.email ? 'text-slate-700 dark:text-slate-200' : 'text-slate-300 dark:text-slate-700') + '" title="Email ' + (s.notify.email ? 'on' : 'off') + '">' + icon('mail') + '</span></div></td></tr>';
   });
@@ -373,14 +512,16 @@ function ispSubParts(s) {
     '<div class="flex items-center gap-2 text-[12.5px] text-slate-500 mt-0.5"><span class="font-mono">' + esc(s.acct) + '</span>' + ispStatusDot(s) + '</div></div></div>' +
     '<div class="flex flex-wrap gap-2 mt-3">' +
     (bal ? '<button onclick="ispOpenPayment(\'' + s.id + '\')" class="' + UI.btn + ' ' + UI.primary + '">' + icon('cash') + 'Record payment</button>' : '') +
-    '<button onclick="ispOpenCompose(\'' + s.id + '\')" class="' + UI.btn + ' ' + UI.ghost + '">' + icon('send') + 'Send message</button>' +
+    (ispInvoicesOf(s.id).length ? '<button onclick="ispOpenSoa(ispInvoicesOf(\'' + s.id + '\')[0].id)" class="' + UI.btn + ' ' + UI.ghost + '">' + icon('file') + 'Statement</button>' : '') +
+    '<button onclick="ispOpenCompose(\'' + s.id + '\')" class="' + UI.btn + ' ' + UI.ghost + '">' + icon('send') + 'Message</button>' +
     (k === 'suspended' ? '<button onclick="ispRestore(\'' + s.id + '\')" class="' + UI.btn + ' ' + UI.ghost + '">' + icon('play') + 'Restore service</button>' :
      k === 'installing' ? '<button onclick="ispActivate(\'' + s.id + '\')" class="' + UI.btn + ' ' + UI.ghost + '">' + icon('check') + 'Mark installed</button>' :
      k !== 'cancelled' ? '<button onclick="ispSuspend(\'' + s.id + '\')" class="' + UI.btn + ' ' + UI.ghost + '">' + icon('pause') + 'Suspend</button>' : '') +
     '</div>';
   var row = function (ic, text) { return '<div class="flex items-center gap-2.5 text-[13px] py-1"><span class="text-slate-400">' + icon(ic) + '</span><span class="truncate">' + text + '</span></div>'; };
   var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 px-5 py-4 border-b border-slate-200 dark:border-slate-800">' +
-    '<div>' + row('phone', esc(s.phone)) + row('mail', esc(s.email)) + row('home', esc(s.address)) + '</div>' +
+    '<div>' + row('phone', '<a href="tel:' + esc(s.phone.replace(/\s/g, '')) + '" class="text-blue-600 dark:text-blue-400">' + esc(s.phone) + '</a>') + row('mail', esc(s.email)) + row('home', esc(s.address)) +
+    '<div class="mt-2"><div class="' + LABEL + '">Area</div><select onchange="ispSetArea(\'' + s.id + '\',this.value)" class="' + FIELD + ' !h-9 md:!h-8 !text-[13px]">' + ispD().areas.map(function (a) { return '<option value="' + a.id + '"' + (a.id === s.areaId ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div></div>' +
     '<div class="mt-3 sm:mt-0 space-y-3"><div><div class="' + LABEL + '">Plan</div><select onchange="ispSetPlan(\'' + s.id + '\',this.value)" class="' + FIELD + ' !h-8 !text-[13px]">' +
     ispD().plans.map(function (p) { return '<option value="' + p.id + '"' + (p.id === s.planId ? ' selected' : '') + '>' + esc(p.name) + ' · ' + ispPeso(p.price) + '/mo</option>'; }).join('') + '</select></div>' +
     '<div class="text-[12.5px] text-slate-500">Bills on day ' + s.billDay + ' of each month · customer since ' + shortDate(s.installedAt) + '</div></div></div>';
@@ -403,12 +544,14 @@ function ispSubParts(s) {
 }
 function ispInvoiceLine(v) {
   var late = v.status !== 'paid' && v.due < today();
-  return '<div class="flex items-center gap-3 py-2 border-t border-slate-100 dark:border-slate-800/70 first:border-0 text-[13px]">' +
-    '<span class="font-mono text-[11.5px] text-slate-400 w-[118px] shrink-0">' + esc(v.no) + '</span><span class="flex-1 truncate">' + esc(v.period) + ' · due ' + shortDate(v.due) + '</span>' +
+  return '<div class="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 py-2 border-t border-slate-100 dark:border-slate-800/70 first:border-0 text-[13px]">' +
+    '<span class="font-mono text-[11.5px] text-slate-400 sm:w-[118px] shrink-0">' + esc(v.no) + '</span><span class="flex-1 min-w-[8rem] truncate">' + esc(v.period) + ' · due ' + shortDate(v.due) + '</span>' +
     (v.status === 'paid' ? statusDot('emerald', 'Paid ' + shortDate(v.paidAt)) : statusDot(late ? 'red' : 'amber', late ? 'Overdue' : 'Unpaid')) +
-    '<span class="tabular-nums font-medium w-20 text-right">' + ispPeso(v.amount) + '</span></div>';
+    '<span class="tabular-nums font-medium w-20 text-right">' + ispPeso(v.amount) + '</span>' +
+    '<button onclick="ispOpenSoa(\'' + v.id + '\')" class="w-9 h-9 sm:w-7 sm:h-7 grid place-items-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="Statement of account" aria-label="Statement of account">' + icon('file') + '</button></div>';
 }
 function ispSave(after) { saveState(); refreshIspBadges(); if (systemOf(currentPage) === 'isp') renderIsp(); ispRepaintSub(); if (after) after(); }
+function ispSetArea(id, areaId) { var s = ispSub(id); s.areaId = areaId; addLog('UPDATE', 'Subscriber', s.id, s.acct + ' moved to ' + ispArea(areaId).name); ispSave(); toast('Moved to ' + ispArea(areaId).name + '.', 'green'); }
 function ispToggleNotify(id, ch) { var s = ispSub(id); s.notify[ch] = !s.notify[ch]; ispSave(); }
 function ispSetPlan(id, planId) {
   var s = ispSub(id), from = ispPlan(s.planId).name; s.planId = planId;
@@ -503,7 +646,8 @@ function ispOpenNewSub() {
     '<div class="sm:col-span-2"><label class="' + LABEL + '">Full name</label><input id="ispNName" class="' + FIELD + '"></div>' +
     '<div><label class="' + LABEL + '">Mobile number</label><input id="ispNPhone" class="' + FIELD + '" placeholder="+63 9xx xxx xxxx"></div>' +
     '<div><label class="' + LABEL + '">Email</label><input id="ispNEmail" type="email" class="' + FIELD + '"></div>' +
-    '<div class="sm:col-span-2"><label class="' + LABEL + '">Installation address</label><input id="ispNAddr" class="' + FIELD + '"></div>' +
+    '<div><label class="' + LABEL + '">Installation address</label><input id="ispNAddr" class="' + FIELD + '"></div>' +
+    '<div><label class="' + LABEL + '">Area</label><select id="ispNArea" class="' + FIELD + '">' + ispD().areas.map(function (a) { return '<option value="' + a.id + '"' + (a.id === ispFilter.area ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
     '<div><label class="' + LABEL + '">Plan</label><select id="ispNPlan" class="' + FIELD + '">' + ispD().plans.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + ' · ' + ispPeso(p.price) + '/mo</option>'; }).join('') + '</select></div>' +
     '<div><label class="' + LABEL + '">Installation date</label><input id="ispNDate" type="date" value="' + ispAdd(today(), 3) + '" class="' + FIELD + '"></div>' +
     '<label class="flex items-center gap-2 text-[13px]"><input id="ispNSms" type="checkbox" checked> Send SMS updates</label>' +
@@ -516,7 +660,7 @@ function ispSaveNewSub() {
   var D = ispD(), max = 10000;
   D.subscribers.forEach(function (s) { max = Math.max(max, parseInt(s.acct.replace(/\D/g, ''), 10)); });
   var date = val('ispNDate') || today(), u = currentUser() || {}, ctx = getBranchContext();
-  var s = { id: uid(), acct: 'ACC-' + (max + 1), name: name, phone: val('ispNPhone'), email: val('ispNEmail'), address: val('ispNAddr'), planId: val('ispNPlan'),
+  var s = { id: uid(), acct: 'ACC-' + (max + 1), name: name, phone: val('ispNPhone'), email: val('ispNEmail'), address: val('ispNAddr'), areaId: val('ispNArea'), planId: val('ispNPlan'),
     billDay: Math.min(28, +date.slice(8, 10)), status: 'installing', installedAt: date, notify: { sms: document.getElementById('ispNSms').checked, email: document.getElementById('ispNEmailOn').checked && !!val('ispNEmail') },
     branchId: u.role === 'admin' ? (ctx && ctx !== 'all' ? ctx : null) : u.branchId, createdAt: new Date().toISOString() };
   D.subscribers.push(s);
@@ -566,7 +710,7 @@ function ispSavePlan(id) {
 
 /* ---------- Billing ---------- */
 function ispRenderBilling() {
-  setTopbarActions('<button onclick="ispRunBilling()" class="' + UI.btn + ' ' + UI.primary + ' !h-8 !px-3">' + icon('receipt') + 'Issue due bills</button>');
+  ispActions('<button onclick="ispRunBilling()" class="' + UI.btn + ' ' + UI.primary + ' !h-8 !px-3">' + icon('receipt') + '<span class="hidden sm:inline">Issue due bills</span><span class="sm:hidden">Bill</span></button>');
   var ids = {}; ispSubs().forEach(function (s) { ids[s.id] = s; });
   var inv = ispD().invoices.filter(function (v) { return ids[v.subId]; }), t = today(), ym = t.slice(0, 7);
   var month = inv.filter(function (v) { return v.due.slice(0, 7) === ym; });
@@ -580,31 +724,61 @@ function ispRenderBilling() {
     { label: 'Past due', value: '<span class="' + (late.length ? 'text-red-600 dark:text-red-400' : '') + '">' + ispPeso(sum(late)) + '</span>', note: late.length + ' bills' }
   ]);
   var tabs = [['unpaid', 'Unpaid'], ['overdue', 'Past due'], ['paid', 'Paid'], ['all', 'All']];
-  var rows = inv.filter(function (v) {
-    var f = ispFilter.bill;
-    return f === 'all' || (f === 'paid' ? v.status === 'paid' : f === 'overdue' ? v.status !== 'paid' && v.due < t : v.status !== 'paid');
-  }).sort(function (a, b) { return ispFilter.bill === 'paid' ? b.paidAt.localeCompare(a.paidAt) : a.due.localeCompare(b.due); });
-  h += '<div class="' + UI.card + ' overflow-hidden"><div class="card-head flex items-center gap-1 px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar">' + tabs.map(function (x) {
+  h += '<div class="' + UI.card + ' overflow-hidden"><div class="card-head px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2"><div class="flex gap-1 overflow-x-auto no-scrollbar">' + tabs.map(function (x) {
     var on = ispFilter.bill === x[0];
-    return '<button onclick="ispFilter.bill=\'' + x[0] + '\';renderIsp()" class="h-8 px-2.5 rounded-md text-[13px] whitespace-nowrap ' + (on ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-medium' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800') + '">' + x[1] + '</button>';
-  }).join('') + '</div>';
-  if (!rows.length) h += '<div class="px-4 py-14 text-center text-[13.5px] text-slate-500">No bills here.</div>';
-  else {
-    var th = 'px-3 py-2 text-left text-[12px] font-medium text-slate-500 whitespace-nowrap';
-    h += '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr><th class="' + th + ' !pl-4">Bill</th><th class="' + th + '">Subscriber</th><th class="' + th + ' hidden md:table-cell">Period</th><th class="' + th + '">Due</th><th class="' + th + '">Status</th><th class="' + th + ' text-right">Amount</th><th class="' + th + ' !pr-4"></th></tr></thead><tbody>';
-    rows.slice(0, 200).forEach(function (v) {
-      var s = ids[v.subId], lateV = v.status !== 'paid' && v.due < t;
-      h += '<tr class="border-b border-slate-100 dark:border-slate-800/70 last:border-0"><td class="pl-4 pr-3 py-2.5 font-mono text-[12px] text-slate-500 whitespace-nowrap">' + esc(v.no) + '</td>' +
-        '<td class="px-3 py-2.5"><button onclick="ispOpenSub(\'' + s.id + '\')" class="text-left hover:underline underline-offset-4"><span class="font-medium">' + esc(s.name) + '</span></button><div class="text-[12px] text-slate-500 font-mono">' + esc(s.acct) + '</div></td>' +
-        '<td class="px-3 py-2.5 hidden md:table-cell whitespace-nowrap">' + esc(v.period) + '</td>' +
-        '<td class="px-3 py-2.5 whitespace-nowrap">' + shortDate(v.due) + '</td>' +
-        '<td class="px-3 py-2.5 whitespace-nowrap">' + (v.status === 'paid' ? statusDot('emerald', 'Paid · ' + (v.method || '')) : statusDot(lateV ? 'red' : 'amber', lateV ? ispDays(v.due, t) + ' days late' : 'Unpaid')) + '</td>' +
-        '<td class="px-3 py-2.5 text-right tabular-nums font-medium whitespace-nowrap">' + ispPeso(v.amount) + '</td>' +
-        '<td class="px-3 py-2.5 pr-4 text-right">' + (v.status !== 'paid' ? '<button onclick="ispOpenPayment(\'' + s.id + '\')" class="' + UI.btn + ' ' + UI.ghost + '">Record payment</button>' : '') + '</td></tr>';
-    });
-    h += '</tbody></table></div>';
-  }
-  document.getElementById('contentInner').innerHTML = h + '</div>';
+    return '<button onclick="ispFilter.bill=\'' + x[0] + '\';renderIsp()" class="h-9 md:h-8 px-3 md:px-2.5 rounded-md text-[13px] whitespace-nowrap ' + (on ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-medium' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800') + '">' + x[1] + '</button>';
+  }).join('') + '</div>' +
+    '<div class="flex flex-wrap items-center gap-2"><label class="relative flex-1 min-w-full sm:min-w-[200px]"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">' + icon('search') + '</span><input type="search" value="' + esc(ispFilter.billQ) + '" oninput="ispFilter.billQ=this.value;ispPaintBills()" placeholder="Bill no., name, account" class="' + FIELD + ' !h-10 md:!h-8 !pl-8"></label>' +
+    ispSel('billSort', [['due', 'Sort: due date, oldest'], ['due_desc', 'Sort: due date, newest'], ['amount', 'Sort: amount, highest'], ['name', 'Sort: name A–Z'], ['area', 'Sort: area']], 'ispPaintBills()') + '</div></div>' +
+    '<div id="ispBillTable"></div></div>';
+  document.getElementById('contentInner').innerHTML = h;
+  ispPaintBills();
+}
+function ispPaintBills() {
+  var el = document.getElementById('ispBillTable'); if (!el) return;
+  var ids = {}; ispSubs().forEach(function (s) { ids[s.id] = s; });
+  var t = today(), f = ispFilter.bill, w = ispFilter.billQ.toLowerCase().split(/\s+/).filter(Boolean), key = ispFilter.billSort;
+  var rows = ispD().invoices.filter(function (v) {
+    var s = ids[v.subId]; if (!s) return false;
+    if (!(f === 'all' || (f === 'paid' ? v.status === 'paid' : f === 'overdue' ? v.status !== 'paid' && v.due < t : v.status !== 'paid'))) return false;
+    var hay = (v.no + ' ' + s.name + ' ' + s.acct + ' ' + v.period + ' ' + ispAreaName(s)).toLowerCase();
+    return w.every(function (x) { return hay.indexOf(x) >= 0; });
+  }).sort(function (a, b) {
+    var sa = ids[a.subId], sb = ids[b.subId];
+    if (key === 'amount') return b.amount - a.amount;
+    if (key === 'name') return sa.name.localeCompare(sb.name);
+    if (key === 'area') return ispAreaName(sa).localeCompare(ispAreaName(sb)) || a.due.localeCompare(b.due);
+    if (key === 'due_desc' || f === 'paid') return b.due.localeCompare(a.due);
+    return a.due.localeCompare(b.due);
+  });
+  if (!rows.length) { el.innerHTML = '<div class="px-4 py-14 text-center text-[13.5px] text-slate-500">No bills here.</div>'; return; }
+  var st = function (v) { var lateV = v.status !== 'paid' && v.due < t; return v.status === 'paid' ? statusDot('emerald', 'Paid · ' + (v.method || '')) : statusDot(lateV ? 'red' : 'amber', lateV ? ispDays(v.due, t) + ' days late' : 'Unpaid'); };
+  var h = '<div class="px-4 py-2 text-[12px] text-slate-500 border-b border-slate-100 dark:border-slate-800">' + rows.length + ' bill' + (rows.length === 1 ? '' : 's') + ' · ' + ispPeso(rows.reduce(function (x, v) { return x + v.amount; }, 0)) + '</div>';
+  h += '<div class="md:hidden divide-y divide-slate-100 dark:divide-slate-800">';
+  rows.slice(0, 200).forEach(function (v) {
+    var s = ids[v.subId];
+    h += '<div class="px-4 py-3"><div class="flex items-start justify-between gap-3"><button onclick="ispOpenSub(\'' + s.id + '\')" class="text-left min-w-0"><div class="font-medium text-[14.5px] truncate">' + esc(s.name) + '</div>' +
+      '<div class="text-[12.5px] text-slate-500"><span class="font-mono">' + esc(v.no) + '</span></div><div class="text-[12.5px] text-slate-500">' + esc(v.period) + ' · due ' + shortDate(v.due) + ' · ' + esc(ispAreaName(s)) + '</div></button>' +
+      '<div class="text-right shrink-0"><div class="text-[15px] font-semibold tabular-nums">' + ispPeso(v.amount) + '</div></div></div>' +
+      '<div class="flex items-center justify-between gap-2 mt-2">' + st(v) + '<div class="flex gap-2"><button onclick="ispOpenSoa(\'' + v.id + '\')" class="h-10 px-3 rounded-md border border-slate-200 dark:border-slate-700 text-[13px] inline-flex items-center gap-1.5">' + icon('file') + 'SOA</button>' +
+      (v.status !== 'paid' ? '<button onclick="ispOpenPayment(\'' + s.id + '\')" class="h-10 px-3 rounded-md bg-blue-600 text-white text-[13px] font-medium">Pay</button>' : '') + '</div></div></div>';
+  });
+  h += '</div>';
+  var th = 'px-3 py-2 text-left text-[12px] font-medium text-slate-500 whitespace-nowrap';
+  h += '<div class="hidden md:block overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr><th class="' + th + ' !pl-4">Bill</th><th class="' + th + '">Subscriber</th><th class="' + th + ' hidden lg:table-cell">Area</th><th class="' + th + ' hidden xl:table-cell">Period</th><th class="' + th + '">Due</th><th class="' + th + '">Status</th><th class="' + th + ' text-right">Amount</th><th class="' + th + ' !pr-4"></th></tr></thead><tbody>';
+  rows.slice(0, 200).forEach(function (v) {
+    var s = ids[v.subId];
+    h += '<tr class="border-b border-slate-100 dark:border-slate-800/70 last:border-0"><td class="pl-4 pr-3 py-2.5 font-mono text-[12px] text-slate-500 whitespace-nowrap">' + esc(v.no) + '</td>' +
+      '<td class="px-3 py-2.5"><button onclick="ispOpenSub(\'' + s.id + '\')" class="text-left hover:underline underline-offset-4"><span class="font-medium">' + esc(s.name) + '</span></button><div class="text-[12px] text-slate-500 font-mono">' + esc(s.acct) + '</div></td>' +
+      '<td class="px-3 py-2.5 hidden lg:table-cell whitespace-nowrap text-slate-600 dark:text-slate-300">' + esc(ispAreaName(s)) + '</td>' +
+      '<td class="px-3 py-2.5 hidden xl:table-cell whitespace-nowrap">' + esc(v.period) + '</td>' +
+      '<td class="px-3 py-2.5 whitespace-nowrap">' + shortDate(v.due) + '</td>' +
+      '<td class="px-3 py-2.5 whitespace-nowrap">' + st(v) + '</td>' +
+      '<td class="px-3 py-2.5 text-right tabular-nums font-medium whitespace-nowrap">' + ispPeso(v.amount) + '</td>' +
+      '<td class="px-3 py-2.5 pr-4 text-right whitespace-nowrap"><button onclick="ispOpenSoa(\'' + v.id + '\')" class="' + UI.btn + ' ' + UI.ghost + '" title="Statement of account">' + icon('file') + 'SOA</button>' +
+      (v.status !== 'paid' ? ' <button onclick="ispOpenPayment(\'' + s.id + '\')" class="' + UI.btn + ' ' + UI.ghost + '">Record payment</button>' : '') + '</td></tr>';
+  });
+  el.innerHTML = h + '</tbody></table></div>';
 }
 function ispRunBilling() {
   var D = ispD(), t = today(), made = 0, msgs = 0;
@@ -623,7 +797,7 @@ function ispRunBilling() {
     }
   });
   ispSave();
-  toast(made ? made + ' bill' + (made > 1 ? 's' : '') + ' issued, ' + msgs + ' message' + (msgs === 1 ? '' : 's') + ' queued.' : 'No bills are due to be issued yet. Bills go out 10 days before the due date.', made ? 'green' : 'info');
+  toast(made ? made + ' bill' + (made > 1 ? 's' : '') + ' issued, ' + msgs + ' message' + (msgs === 1 ? '' : 's') + ' queued' + (ispD().settings.attachSoa ? ', statements attached to the emails' : '') + '.' : 'No bills are due to be issued yet. Bills go out 10 days before the due date.', made ? 'green' : 'info');
 }
 
 /* ---------- Automations ---------- */
@@ -673,7 +847,14 @@ function ispRenderAutomation() {
     '<div><label class="' + LABEL + '">Sender name</label><input value="' + esc(S.senderName) + '" maxlength="11" onchange="ispSetSetting(\'senderName\',this.value)" class="' + FIELD + ' !h-8 !text-[13px]"><div class="text-[11.5px] text-slate-400 mt-1">Up to 11 characters. Shows as the SMS sender.</div></div></div></div>';
   h += cardOpen('Email', connected(S.emailProvider)) + '<div class="p-4 space-y-3">' +
     '<div><label class="' + LABEL + '">Service</label><select onchange="ispSetSetting(\'emailProvider\',this.value)" class="' + FIELD + ' !h-8 !text-[13px]">' + [['', 'Choose later'], ['smtp', 'SMTP'], ['sendgrid', 'SendGrid'], ['ses', 'Amazon SES'], ['resend', 'Resend']].map(function (o) { return '<option value="' + o[0] + '"' + (S.emailProvider === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
-    '<div><label class="' + LABEL + '">From address</label><input value="' + esc(S.fromEmail) + '" onchange="ispSetSetting(\'fromEmail\',this.value)" class="' + FIELD + ' !h-8 !text-[13px]"></div></div></div>';
+    '<div><label class="' + LABEL + '">From address</label><input value="' + esc(S.fromEmail) + '" onchange="ispSetSetting(\'fromEmail\',this.value)" class="' + FIELD + ' !h-8 !text-[13px]"></div>' +
+    '<div class="flex items-start justify-between gap-3 pt-1"><div><div class="text-[13px] font-medium">Attach statement of account</div><div class="text-[11.5px] text-slate-400">Every bill email carries the subscriber’s SOA, generated when the bill is issued.</div></div>' + switchBtn(S.attachSoa, "ispSetSetting('attachSoa'," + (!S.attachSoa) + ")", 'Attach statement of account') + '</div></div></div>';
+  h += cardOpen('Statement of account', '<button onclick="ispOpenSoaSample()" class="' + UI.link + '">Preview</button>') + '<div class="p-4 space-y-3">' +
+    [['legalName', 'Company name on the statement'], ['address', 'Address'], ['tin', 'TIN'], ['hotline', 'Hotline'], ['email', 'Billing email']].map(function (f) {
+      return '<div><label class="' + LABEL + '">' + f[1] + '</label><input value="' + esc(S.soa[f[0]]) + '" onchange="ispSetSoa(\'' + f[0] + '\',this.value)" class="' + FIELD + ' !h-8 !text-[13px]"></div>';
+    }).join('') +
+    '<div class="grid grid-cols-2 gap-3"><div><label class="' + LABEL + '">Cut-off after (days)</label><input type="number" min="1" value="' + S.soa.cutAfter + '" onchange="ispSetSoa(\'cutAfter\',+this.value)" class="' + FIELD + ' !h-8 !text-[13px]"></div>' +
+    '<div><label class="' + LABEL + '">Reconnection fee</label><input type="number" min="0" value="' + S.soa.reconnectFee + '" onchange="ispSetSoa(\'reconnectFee\',+this.value)" class="' + FIELD + ' !h-8 !text-[13px]"></div></div></div></div>';
   h += cardOpen('Send window', '') + '<div class="p-4 grid grid-cols-3 gap-3">' +
     '<div><label class="' + LABEL + '">Daily run</label><input type="time" value="' + S.sendTime + '" onchange="ispSetSetting(\'sendTime\',this.value)" class="' + FIELD + ' !h-8 !text-[13px] !px-2"></div>' +
     '<div><label class="' + LABEL + '">Quiet from</label><input type="time" value="' + S.quietStart + '" onchange="ispSetSetting(\'quietStart\',this.value)" class="' + FIELD + ' !h-8 !text-[13px] !px-2"></div>' +
@@ -682,6 +863,7 @@ function ispRenderAutomation() {
   h += '</div></div>';
   document.getElementById('contentInner').innerHTML = h;
 }
+function ispSetSoa(k, v) { ispD().settings.soa[k] = v; saveState(); toast('Saved.', 'green'); }
 function ispSetSetting(k, v) { ispD().settings[k] = v; saveState(); renderIsp(); toast('Saved.', 'green'); }
 function ispToggleRule(id) { var r = ispD().rules.filter(function (x) { return x.id === id; })[0]; r.enabled = !r.enabled; ispSave(); }
 function ispToggleRuleCh(id, ch) { var r = ispD().rules.filter(function (x) { return x.id === id; })[0]; r[ch] = !r[ch]; ispSave(); }
@@ -819,7 +1001,7 @@ function ispCreateTpl() {
 
 /* ---------- Outbox ---------- */
 function ispRenderOutbox() {
-  setTopbarActions('');
+  ispActions('');
   var ids = {}; ispSubs().forEach(function (s) { ids[s.id] = s; });
   var all = ispD().outbox.filter(function (m) { return ids[m.subId]; });
   var wk = all.filter(function (m) { return m.at.slice(0, 10) >= ispAdd(today(), -7); });
@@ -831,10 +1013,18 @@ function ispRenderOutbox() {
     { label: 'Email opened', value: (emails.length ? Math.round(emails.filter(function (m) { return m.status === 'opened'; }).length / emails.length * 100) : 0) + '%', note: emails.length + ' emails' },
     { label: 'Failed', value: '<span class="' + (all.some(function (m) { return m.status === 'failed'; }) ? 'text-red-600 dark:text-red-400' : '') + '">' + all.filter(function (m) { return m.status === 'failed'; }).length + '</span>', note: 'Retry from the message' }
   ]);
-  var rows = all.filter(function (m) { return (ispFilter.chan === 'all' || m.channel === ispFilter.chan) && (ispFilter.msg === 'all' || m.status === ispFilter.msg); });
+  var w = ispFilter.msgQ.toLowerCase().split(/\s+/).filter(Boolean);
+  var rows = all.filter(function (m) {
+    if (!((ispFilter.chan === 'all' || m.channel === ispFilter.chan) && (ispFilter.msg === 'all' || m.status === ispFilter.msg))) return false;
+    var hay = ((ids[m.subId] || {}).name + ' ' + m.to + ' ' + m.rule + ' ' + m.subject + ' ' + m.body).toLowerCase();
+    return w.every(function (x) { return hay.indexOf(x) >= 0; });
+  });
+  if (ispFilter.msgSort === 'old') rows.reverse();
   h += '<div class="' + UI.card + ' overflow-hidden"><div class="card-head flex flex-wrap items-center gap-2 px-3 py-2.5 border-b border-slate-200 dark:border-slate-800">' +
     segmented([['all', 'All'], ['sms', 'SMS'], ['email', 'Email']], ispFilter.chan, function (k) { return 'ispFilter.chan=\'' + k + '\';renderIsp()'; }) +
-    '<select onchange="ispFilter.msg=this.value;renderIsp()" class="' + FIELD + ' !h-8 !w-auto !pr-8 !text-[13px]">' + [['all', 'Any status'], ['delivered', 'Delivered'], ['opened', 'Opened'], ['queued', 'Sending'], ['failed', 'Failed']].map(function (o) { return '<option value="' + o[0] + '"' + (ispFilter.msg === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+    '<select onchange="ispFilter.msg=this.value;renderIsp()" class="' + FIELD + ' !h-9 md:!h-8 !w-auto !pr-8 !text-[13px]">' + [['all', 'Any status'], ['delivered', 'Delivered'], ['opened', 'Opened'], ['queued', 'Sending'], ['failed', 'Failed']].map(function (o) { return '<option value="' + o[0] + '"' + (ispFilter.msg === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+    ispSel('msgSort', [['new', 'Newest first'], ['old', 'Oldest first']]) +
+    '<label class="relative flex-1 min-w-full sm:min-w-[180px]"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">' + icon('search') + '</span><input type="search" value="' + esc(ispFilter.msgQ) + '" onchange="ispFilter.msgQ=this.value;renderIsp()" placeholder="Name, number, wording" class="' + FIELD + ' !h-10 md:!h-8 !pl-8"></label>' +
     '<span class="ml-auto text-[12px] text-slate-400">' + rows.length + ' messages</span></div>';
   if (!rows.length) h += '<div class="px-4 py-14 text-center text-[13.5px] text-slate-500">No messages.</div>';
   rows.slice(0, 150).forEach(function (m) { h += ispMsgRow(m); });
@@ -847,7 +1037,9 @@ function ispOpenMsg(id) {
     '<span class="text-slate-500">Channel</span><span>' + (m.channel === 'sms' ? 'SMS' : 'Email') + '</span><span class="text-slate-500">Rule</span><span>' + esc(m.rule) + '</span>' +
     '<span class="text-slate-500">Time</span><span>' + fmtDateTime(m.at) + '</span><span class="text-slate-500">Status</span><span>' + esc(m.status.charAt(0).toUpperCase() + m.status.slice(1)) + (m.error ? ' · ' + esc(m.error) : '') + '</span></div>' +
     (m.subject ? '<div class="font-medium text-[13.5px] mb-1">' + esc(m.subject) + '</div>' : '') +
-    '<div class="rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-[13px] whitespace-pre-wrap leading-relaxed">' + esc(m.body) + '</div>';
+    '<div class="rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-[13px] whitespace-pre-wrap leading-relaxed">' + esc(m.body) + '</div>' +
+    (m.soa && ispInv(m.soa) ? '<button onclick="closeDialog();ispOpenSoa(\'' + m.soa + '\')" class="mt-3 w-full flex items-center gap-3 px-3 py-2.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-blue-400 text-left">' +
+      '<span class="w-9 h-10 grid place-items-center rounded bg-red-50 dark:bg-red-950/40 text-red-600 text-[10px] font-bold">PDF</span><span class="flex-1 min-w-0"><span class="block text-[13px] font-medium truncate">' + esc(ispSoaNo(ispInv(m.soa))) + '.pdf</span><span class="block text-[12px] text-slate-500">Statement of account · tap to view</span></span>' + icon('external', 'text-slate-400') + '</button>' : '');
   openDialog('Message', body, (m.status === 'failed' ? '<button onclick="ispRetry(\'' + m.id + '\')" class="' + UI.btn + ' ' + UI.primary + ' !h-8 !px-3">Retry</button>' : '') + '<button onclick="closeDialog()" class="' + UI.btn + ' ' + UI.ghost + ' !h-8 !px-3">Close</button>');
 }
 function ispRetry(id) {
@@ -861,7 +1053,7 @@ function ispRetry(id) {
 /* ---------- Badges + search ---------- */
 function refreshIspBadges() {
   if (!state.isp) return;
-  var subs = ispSubs();
+  var subs = ispSubs(true);
   var overdue = subs.filter(function (s) { return ispStatusOf(s) === 'overdue'; }).length;
   setBadge('ispBadgeOverdue', overdue);
   var ids = {}; subs.forEach(function (s) { ids[s.id] = 1; });
@@ -870,8 +1062,8 @@ function refreshIspBadges() {
 }
 function ispPaletteItems() {
   var out = [{ icon: '+', label: 'Add subscriber', sub: 'Internet', run: ispOpenNewSub }];
-  ispSubs().forEach(function (s) {
-    out.push({ icon: initials(s.name), person: true, label: s.name, sub: s.acct + ' · ' + ispPlan(s.planId).name + ' · ' + ISP_STATUS[ispStatusOf(s)].label, run: function () { ispOpenSub(s.id); } });
+  ispSubs(true).forEach(function (s) {
+    out.push({ icon: initials(s.name), person: true, label: s.name, sub: s.acct + ' · ' + ispAreaName(s) + ' · ' + ispPlan(s.planId).name + ' · ' + ISP_STATUS[ispStatusOf(s)].label, run: function () { ispOpenSub(s.id); } });
   });
   return out;
 }

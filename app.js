@@ -54,7 +54,9 @@ var PAGE_TITLES = {
   'isp-billing': ['Billing', 'Invoices and payments'],
   'isp-automation': ['Automations', 'When SMS and email go out'],
   'isp-templates': ['Templates', 'SMS and email wording'],
-  'isp-outbox': ['Outbox', 'Every message sent or queued']
+  'isp-outbox': ['Outbox', 'Every message sent or queued'],
+  'isp-areas': ['Areas', 'Subscribers and collections by service area'],
+  'tk-dispatch': ['Field dispatch', 'Job orders texted to technicians']
 };
 
 /* Three separate systems in one site. Each has its own nav and home page;
@@ -88,6 +90,23 @@ function applySystemChrome(sys) {
   if (pw) { pw.classList.toggle('hidden', sys !== 'payroll'); pw.classList.toggle('flex', sys === 'payroll'); }
   document.title = s.name + ' · Byte Plus';
 }
+/* Phone tab bar: four main pages per system plus More (opens the side menu) */
+var BOTTOM_NAV = {
+  payroll: [['dashboard', 'home', 'Home'], ['attendance', 'clock', 'Timesheets'], ['disputes', 'chat', 'Disputes', 'disputeBadge'], ['employees', 'people', 'People']],
+  tickets: [['tk-inbox', 'inbox', 'Open', 'tkBadgeOpen'], ['tk-mine', 'user', 'Mine', 'tkBadgeMine'], ['tk-dispatch', 'wrench', 'Dispatch', 'tkBadgeDispatch'], ['tk-board', 'board', 'Board']],
+  isp: [['isp-overview', 'home', 'Overview'], ['isp-subscribers', 'people', 'Subscribers', 'ispBadgeOverdue'], ['isp-billing', 'receipt', 'Billing', 'ispBadgeUnpaid'], ['isp-areas', 'pin', 'Areas']]
+};
+function renderBottomNav() {
+  var el = document.getElementById('bottomNav'); if (!el || !currentSystem) return;
+  var items = BOTTOM_NAV[currentSystem] || [], onMain = items.some(function (x) { return x[0] === currentPage; });
+  el.innerHTML = items.map(function (x) {
+    var b = x[3] && document.getElementById(x[3]), n = b && !b.classList.contains('hidden') ? b.textContent : '';
+    return '<button onclick="goto(\'' + x[0] + '\')" class="bn-item' + (x[0] === currentPage ? ' active' : '') + '"' + (x[0] === currentPage ? ' aria-current="page"' : '') + '>' +
+      '<span class="bn-ico">' + icon(x[1]) + (n && n !== '0' ? '<span class="bn-count">' + esc(n) + '</span>' : '') + '</span><span class="bn-label">' + x[2] + '</span></button>';
+  }).join('') +
+    '<button onclick="toggleSidebar()" class="bn-item' + (onMain ? '' : ' active') + '"><span class="bn-ico">' + icon('menu') + '</span><span class="bn-label">More</span></button>';
+}
+
 /* Things waiting in each system, for the switcher */
 function systemAttention(sys) {
   if (sys === 'payroll') {
@@ -95,7 +114,7 @@ function systemAttention(sys) {
     return open + pendingLeaveRequests().length + pendingCashAdvanceRequests().length;
   }
   if (sys === 'tickets' && typeof tkScoped === 'function') return tkScoped().filter(function (t) { return !tkIsDone(t) && (!t.assigneeId || tkIsOverdue(t)); }).length;
-  if (sys === 'isp' && typeof ispSubs === 'function') return ispSubs().filter(function (x) { return ispStatusOf(x) === 'overdue'; }).length;
+  if (sys === 'isp' && typeof ispSubs === 'function') return ispSubs(true).filter(function (x) { return ispStatusOf(x) === 'overdue'; }).length;
   return 0;
 }
 function renderSysMenu() {
@@ -168,6 +187,7 @@ function goto(page, param) {
   document.getElementById('topbarActions').innerHTML = '';
   document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0';
   renderCurrentPage();
+  renderBottomNav();
   if (window.innerWidth < 1024) closeSidebar();
   var c = document.getElementById('content'); if (c) c.scrollTop = 0;
 }
@@ -486,14 +506,8 @@ function dayBadge(s) {
   return statusDot(c, s.charAt(0).toUpperCase() + s.slice(1));
 }
 function bioBadge(b) {
-  var map = {
-    complete: 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300',
-    no_bio: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-dashed border-slate-300 dark:border-slate-700',
-    in_only: 'bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300',
-    out_only: 'bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
-  };
-  var labels = { complete: 'Complete', no_bio: 'No Bio', in_only: 'In only', out_only: 'Out only' };
-  return '<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ' + (map[b] || '') + '">' + (labels[b] || b) + '</span>';
+  var m = { complete: ['emerald', 'Complete'], no_bio: ['muted', 'No bio'], in_only: ['amber', 'In only'], out_only: ['amber', 'Out only'] }[b] || ['slate', b];
+  return statusDot(m[0], m[1], m[0] === 'muted');
 }
 
 /* =================================================================
@@ -689,6 +703,13 @@ async function deleteEmployee(id) {
 
 var empFilterStatus = 'active';
 var empSearch = '';
+var empDept = 'all', empSort = 'name';
+var leaveSort = 'newest';
+/* Small sort/filter dropdown shared by the payroll lists */
+function listSelect(onchange, value, opts) {
+  return '<select onchange="' + onchange + '" class="h-10 md:h-9 px-3 pr-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm shrink-0">' +
+    opts.map(function (o) { return '<option value="' + o[0] + '"' + (value === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+}
 
 function empRowHtml(e) {
   var statusColor = e.status === 'active' ? 'emerald' : (e.status === 'archived' ? 'slate' : 'slate');
@@ -708,7 +729,7 @@ function empRowHtml(e) {
     '<td class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 text-sm">' + esc(e.department || '—') + '</td>' +
     '<td class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 text-sm text-right">' + fmt$(e.dailyRate) + '</td>' +
     '<td class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 text-xs font-mono">' + esc(e.shiftIn) + '–' + esc(e.shiftOut) + '</td>' +
-    '<td class="px-4 py-3 border-b border-slate-100 dark:border-slate-800"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-' + statusColor + '-100 dark:bg-' + statusColor + '-950/40 text-' + statusColor + '-700 dark:text-' + statusColor + '-300">' + e.status + '</span></td>' +
+    '<td class="px-4 py-3 border-b border-slate-100 dark:border-slate-800">' + statusDot(statusColor, String(e.status).charAt(0).toUpperCase() + String(e.status).slice(1), e.status !== 'active') + '</td>' +
     '<td class="px-4 py-3 border-b border-slate-100 dark:border-slate-800">' +
       '<div class="flex gap-1 flex-wrap">' +
         '<button onclick="goto(\'employeeProfile\',\'' + e.id + '\')" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs hover:bg-slate-50 dark:hover:bg-slate-800">View</button>' +
@@ -730,6 +751,7 @@ function renderEmployees() {
 
   var list = all;
   if (empFilterStatus !== 'all') list = list.filter(function (e) { return e.status === empFilterStatus; });
+  if (empDept !== 'all') list = list.filter(function (e) { return (e.department || '') === empDept; });
   if (empSearch) {
     var s = empSearch.toLowerCase();
     list = list.filter(function (e) {
@@ -739,6 +761,15 @@ function renderEmployees() {
              (e.department || '').toLowerCase().indexOf(s) >= 0;
     });
   }
+
+  list = list.slice().sort(function (a, b) {
+    if (empSort === 'id') return String(a.empId || '').localeCompare(String(b.empId || ''));
+    if (empSort === 'dept') return String(a.department || '~').localeCompare(String(b.department || '~')) || a.name.localeCompare(b.name);
+    if (empSort === 'rate') return (parseFloat(b.dailyRate) || 0) - (parseFloat(a.dailyRate) || 0);
+    if (empSort === 'newest') return String(b.createdAt || b.id || '').localeCompare(String(a.createdAt || a.id || ''));
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+  var depts = []; all.forEach(function (e) { if (e.department && depts.indexOf(e.department) < 0) depts.push(e.department); }); depts.sort();
 
   document.getElementById('topbarActions').innerHTML = '<button onclick="openAddEmployee()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Add Employee</button>';
 
@@ -760,6 +791,8 @@ function renderEmployees() {
   var opts = [['active','Active'],['probationary','Probationary'],['inactive','Inactive'],['archived','Archived'],['all','All']];
   for (var o = 0; o < opts.length; o++) html += '<option value="' + opts[o][0] + '"' + (empFilterStatus === opts[o][0] ? ' selected' : '') + '>' + opts[o][1] + '</option>';
   html += '</select>';
+  html += listSelect('empDept=this.value;renderEmployees()', empDept, [['all', 'All departments']].concat(depts.map(function (d) { return [d, d]; })));
+  html += listSelect('empSort=this.value;renderEmployees()', empSort, [['name', 'Sort: name A–Z'], ['id', 'Sort: employee ID'], ['dept', 'Sort: department'], ['rate', 'Sort: daily rate, highest'], ['newest', 'Sort: recently added']]);
   html += '<span class="text-xs text-slate-500 px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">' + list.length + ' shown</span>';
   html += '</div>';
 
@@ -902,7 +935,7 @@ function empProfileTab(tab, btn) {
         h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(lv.startDate) + '</td>';
         h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(lv.endDate) + '</td>';
         h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800 text-right">' + lv.days + '</td>';
-        h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-' + sColor + '-100 dark:bg-' + sColor + '-950/40 text-' + sColor + '-700 dark:text-' + sColor + '-300">' + lv.status + '</span></td>';
+        h += '<td class="px-4 py-2 border-b border-slate-100 dark:border-slate-800">' + statusDot(sColor, String(lv.status).charAt(0).toUpperCase() + String(lv.status).slice(1), lv.status === 'cancelled') + '</td>';
         h += '</tr>';
       }
       h += '</tbody></table></div>';
@@ -1204,7 +1237,7 @@ function renderAttendance() {
       if (showBranchCol) html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs">' + esc(getBranchName(a.branchId)) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500">' + esc(e.department || '—') + '</td>';
       var corr = openCorrectionOn(a.empId, a.date);
-      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (corr ? ' <button onclick="openDisputeDetail(\'' + corr.id + '\')" class="ml-2 text-[12px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-2 decoration-blue-300 dark:decoration-blue-700" title="Employee asked to correct this day">' + esc(corr.ticketNo) + '</button>' : '') + (leaveRecord ? ' <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 ml-1">' + esc(leaveTypeLabel(leaveRecord.leaveType).toUpperCase()) + '</span>' : '') + '</td>';
+      html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + dayBadge(a.dayStatus) + (corr ? ' <button onclick="openDisputeDetail(\'' + corr.id + '\')" class="ml-2 text-[12px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-2 decoration-blue-300 dark:decoration-blue-700" title="Employee asked to correct this day">' + esc(corr.ticketNo) + '</button>' : '') + (leaveRecord ? ' <span class="ml-1">' + leaveTypeBadge(leaveRecord.leaveType) + '</span>' : '') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">' + bioBadge(a.bioStatus) + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeIn || '—') + '</td>';
       html += '<td class="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + (a.timeOut || '—') + '</td>';
@@ -1242,7 +1275,14 @@ function renderLeaves() {
   }
   if (leaveStatusFilter) list = list.filter(function (l) { return l.status === leaveStatusFilter; });
   if (leaveTypeFilter) list = list.filter(function (l) { return l.leaveType === leaveTypeFilter; });
-  list.sort(function (a, b) { return (b.createdAt || '').localeCompare(a.createdAt || ''); });
+  list.sort(function (a, b) {
+    if (leaveSort === 'start') return (b.startDate || '').localeCompare(a.startDate || '');
+    if (leaveSort === 'start_asc') return (a.startDate || '').localeCompare(b.startDate || '');
+    if (leaveSort === 'name') return ((getEmployee(a.empId) || {}).name || '').localeCompare((getEmployee(b.empId) || {}).name || '');
+    if (leaveSort === 'days') return (b.days || 0) - (a.days || 0);
+    if (leaveSort === 'pending') return (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || (b.createdAt || '').localeCompare(a.createdAt || '');
+    return (b.createdAt || '').localeCompare(a.createdAt || '');
+  });
 
   document.getElementById('topbarActions').innerHTML =
     '<button onclick="openAddLeave()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Add Leave</button>';
@@ -1268,6 +1308,7 @@ function renderLeaves() {
   html += '<select onchange="leaveStatusFilter=this.value;renderLeaves()" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"><option value="">All Status</option>';
   for (var s = 0; s < LEAVE_STATUSES.length; s++) html += '<option value="' + LEAVE_STATUSES[s] + '"' + (leaveStatusFilter === LEAVE_STATUSES[s] ? ' selected' : '') + '>' + LEAVE_STATUSES[s] + '</option>';
   html += '</select>';
+  html += listSelect('leaveSort=this.value;renderLeaves()', leaveSort, [['newest', 'Sort: newest request'], ['pending', 'Sort: pending first'], ['start', 'Sort: start date, latest'], ['start_asc', 'Sort: start date, earliest'], ['name', 'Sort: employee A–Z'], ['days', 'Sort: most days']]);
   html += '<span class="text-xs text-slate-500 px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">' + list.length + ' shown</span>';
   html += '</div>';
 
@@ -1294,7 +1335,7 @@ function renderLeaves() {
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + fmtDate(l.endDate) + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-right">' + (l.days || '—') + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 text-xs text-slate-500 max-w-[200px] truncate" title="' + esc(l.reason || '') + '">' + (l.createdBy === l.empId ? '<span class="text-[9px] font-semibold uppercase text-blue-600 mr-1">Portal</span>' : '') + esc(l.reason || '—') + '</td>';
-      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><span class="text-[10px] px-2 py-0.5 rounded-full bg-' + statusColor + '-100 dark:bg-' + statusColor + '-950/40 text-' + statusColor + '-700 dark:text-' + statusColor + '-300">' + l.status + '</span></td>';
+      html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">' + statusDot(statusColor, String(l.status).charAt(0).toUpperCase() + String(l.status).slice(1), l.status === 'cancelled') + '</td>';
       html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800"><div class="flex gap-1 flex-wrap">';
       if (l.status === 'pending') {
         html += '<button onclick="approveLeave(\'' + l.id + '\')" class="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs">Approve</button>';
@@ -2156,14 +2197,8 @@ function renderImportStep() {
   }
 }
 function previewStatusBadge(r) {
-  var map = {
-    ok: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-    duplicate: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-    unmatched: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
-    invalid: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300'
-  };
-  var lbl = { ok: 'Ready', duplicate: 'Duplicate', unmatched: 'Unmatched', invalid: 'Invalid' };
-  return '<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ' + (map[r.status] || '') + '">' + (lbl[r.status] || r.status) + '</span>';
+  var m = { ok: ['emerald', 'Ready'], duplicate: ['amber', 'Duplicate'], unmatched: ['red', 'Unmatched'], invalid: ['red', 'Invalid'] }[r.status] || ['slate', r.status];
+  return statusDot(m[0], m[1]);
 }
 function updateMapping() {
   importState.mapping.empId = document.getElementById('mapEmpId').value;

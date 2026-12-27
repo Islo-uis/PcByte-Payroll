@@ -54,6 +54,8 @@ function doLogin() {
     action: 'LOGIN', entityType: 'Auth', entityId: emp.id, description: emp.name + ' signed in', metadata: { empId: emp.empId, systems: empSystems(emp) } });
   saveState();
   document.getElementById('loginPin').value = '';
+  // Planned: default passwords must be replaced on first sign-in (off in the demo)
+  if (typeof needsPasswordChange === 'function' && needsPasswordChange(emp)) { showPasswordChange(emp); return; }
   showLauncher();
 }
 

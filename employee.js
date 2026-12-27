@@ -1097,7 +1097,7 @@ function renderRequests() {
   markSeen();
   var myLeaves = state.leaves.filter(function (l) { return l.empId === me.id; }).sort(function (a, b) { return (b.createdAt || '').localeCompare(a.createdAt || ''); });
   var myCash = state.employeeDeductions.filter(function (d) { return d.empId === me.id && (d.source === 'portal' || d.pending); }).sort(function (a, b) { return (b.createdAt || '').localeCompare(a.createdAt || ''); });
-  var pill = function (s) { var c = { approved: 'emerald', pending: 'amber', rejected: 'red', cancelled: 'slate' }[s] || 'slate'; return '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-' + c + '-100 dark:bg-' + c + '-950/40 text-' + c + '-700 dark:text-' + c + '-300">' + esc(s) + '</span>'; };
+  var pill = function (s) { var c = { approved: 'emerald', pending: 'amber', rejected: 'red', cancelled: 'slate' }[s] || 'slate'; return statusDot(c, String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1), s === 'cancelled'); };
   var ds = myDisputes();
   var h = '<div class="space-y-5">';
   // One place to start anything
