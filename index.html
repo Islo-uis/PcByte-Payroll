@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PayTrack CRM</title>
-<link rel="icon" href="data:,">
+<title>Byte Plus</title>
+<link rel="icon" href="assets/pcbyte-mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="theme.js?v=15"></script>
-<link rel="stylesheet" href="theme.css?v=15">
+<script src="theme.js?v=16"></script>
+<link rel="stylesheet" href="theme.css?v=16">
 <style>
   .table-scroll { -webkit-overflow-scrolling: touch; }
 </style>
@@ -18,25 +18,66 @@
 <body class="bg-[var(--canvas)] text-slate-900 dark:text-slate-100">
 
 <!-- ================= APP ================= -->
-<div id="appContainer" class="hidden h-screen flex overflow-hidden bg-[var(--canvas)]">
+<div id="appContainer" class="hidden h-screen flex flex-col overflow-hidden bg-[var(--canvas)]">
 
-  <!-- SIDEBAR: app rail (switch system) + the current system's nav -->
-  <div id="sidebarBackdrop" onclick="closeSidebar()" class="hidden fixed inset-0 z-30 bg-slate-950/40 lg:hidden"></div>
-  <aside id="sidebar" class="side-drawer shrink-0 flex">
-    <div class="side-panel flex flex-col min-w-0">
-      <!-- System switcher -->
-      <div class="relative p-2.5 border-b border-white/[.06] shrink-0">
-        <button id="sysSwitchBtn" onclick="toggleSysMenu()" class="sys-switch w-full flex items-center gap-2.5 h-11 px-2 rounded-md text-left" aria-haspopup="menu" aria-expanded="false">
-          <span id="sysTile" class="sys-tile"></span>
-          <span class="min-w-0 flex-1 leading-tight">
-            <span id="sysName" class="block text-[14px] font-semibold text-white truncate">PayTrack</span>
-            <span class="block text-[11.5px] text-[#8b8b95] truncate"><span data-company>PcByte</span> · <span id="sysSub">Payroll</span></span>
+  <!-- TOP BAR: brand, app switcher, search, account -->
+  <header class="topnav shrink-0 z-40">
+    <button onclick="toggleSidebar()" class="topnav-btn lg:hidden" aria-label="Menu">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <a onclick="switchSystem(currentSystem)" class="brand cursor-pointer" title="Byte Plus home">
+      <span class="brand-mark"><img src="assets/pcbyte-mark.png" alt=""></span>
+      <span class="hidden sm:block leading-none"><span class="brand-name">Byte<span>Plus</span></span><span class="brand-by">by PcByte</span></span>
+    </a>
+    <span class="topnav-sep hidden sm:block"></span>
+    <!-- System switcher -->
+    <div class="relative min-w-0">
+      <button id="sysSwitchBtn" onclick="toggleSysMenu()" class="sys-switch" aria-haspopup="menu" aria-expanded="false">
+        <span id="sysTile" class="sys-tile"></span>
+        <span class="min-w-0 text-left leading-tight">
+          <span id="sysName" class="block text-[14px] font-medium text-white truncate">Payroll</span>
+          <span id="sysSub" class="hidden md:block text-[11.5px] text-[#9fb3c8] truncate">Timesheets &amp; pay</span>
+        </span>
+        <svg class="ico !w-4 text-[#9fb3c8]" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+      </button>
+      <div id="sysMenu" role="menu" class="hidden absolute left-0 top-full mt-2 w-[320px] z-50 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md shadow-xl py-1.5"></div>
+    </div>
+
+    <button onclick="openPalette()" class="topnav-search" title="Search (⌘K or /)" aria-label="Search">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <span class="hidden md:inline flex-1 text-left">Search Byte Plus</span><kbd class="hidden md:inline">⌘K</kbd>
+    </button>
+
+    <div class="flex items-center gap-1 ml-auto shrink-0">
+      <a id="myPortalLink" href="employee.html" class="topnav-btn hidden !w-auto px-2.5 gap-2 text-[13px]" title="My timesheet &amp; pay"><span data-ico="clock"></span><span class="hidden xl:inline">My timesheet</span></a>
+      <button onclick="toggleTheme()" class="topnav-btn" title="Switch theme" aria-label="Switch theme"><span id="themeIcon"></span><span id="themeLabel" class="sr-only">Dark mode</span></button>
+      <div class="relative">
+        <button onclick="toggleUserMenu()" class="topnav-btn !w-auto pl-1 pr-2 gap-2" aria-label="Account">
+          <span id="userAvatar" class="w-7 h-7 rounded-full bg-blue-500 text-white grid place-items-center text-[11px] font-semibold shrink-0">?</span>
+          <span class="hidden lg:block min-w-0 text-left leading-tight max-w-[160px]">
+            <span id="userNameLabel" class="block text-[13px] font-medium truncate text-white">User</span>
+            <span id="userRoleLabel" class="block text-[11px] text-[#9fb3c8] truncate">Role</span>
           </span>
-          <svg class="ico text-[#8b8b95]" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4-4 4 4M8 14l4 4 4-4"/></svg>
+          <svg class="ico !w-4 text-[#9fb3c8] hidden lg:block" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
         </button>
-        <div id="sysMenu" role="menu" class="hidden absolute left-2.5 right-2.5 top-full mt-1 z-50 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl py-1.5"></div>
+        <div id="userMenu" class="hidden absolute right-0 top-full mt-2 w-64 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md shadow-xl py-1 z-50">
+          <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+            <div id="userMenuName" class="text-[14px] font-medium">User</div>
+            <div id="userMenuRole" class="text-[12px] text-slate-500">Role</div>
+          </div>
+          <a href="login.html" class="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="home"></span>All my apps</a>
+          <button onclick="doLogout()" class="w-full flex items-center gap-2.5 text-left px-4 py-2 text-[13px] text-red-600 hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="logout"></span>Sign out</button>
+        </div>
       </div>
-      <nav id="sidebarNav" class="flex-1 min-h-0 overflow-y-auto px-3 pb-3">
+    </div>
+  </header>
+
+  <div class="flex-1 flex min-h-0">
+    <!-- SIDE NAV: the current system's pages -->
+    <div id="sidebarBackdrop" onclick="closeSidebar()" class="hidden fixed inset-0 z-30 bg-slate-950/50 lg:hidden"></div>
+    <aside id="sidebar" class="side-drawer shrink-0 flex">
+      <div class="side-panel flex flex-col min-w-0">
+      <nav id="sidebarNav" class="flex-1 min-h-0 overflow-y-auto px-2 py-2">
         <!-- PAYROLL -->
         <div data-sys-nav="payroll">
           <div class="nav-label">Overview</div>
@@ -87,60 +128,35 @@
           <a data-page="isp-outbox" onclick="goto('isp-outbox')" class="nav-item"><span data-ico="send"></span><span class="truncate">Outbox</span></a>
         </div>
       </nav>
-      <div class="border-t border-white/[.06] p-2.5 space-y-0.5 shrink-0">
-        <a id="myPortalLink" href="employee.html" class="nav-item hidden"><span data-ico="clock"></span><span class="truncate">My timesheet &amp; pay</span></a>
-        <button onclick="toggleTheme()" class="nav-item w-full"><span id="themeIcon"></span><span id="themeLabel">Dark mode</span></button>
-        <div class="relative">
-          <button onclick="toggleUserMenu()" class="nav-item w-full !h-11" aria-label="Account">
-            <span id="userAvatar" class="w-7 h-7 rounded-full bg-[#2c2c33] text-white grid place-items-center text-[11px] font-semibold shrink-0">?</span>
-            <span class="min-w-0 text-left leading-tight">
-              <span id="userNameLabel" class="block text-[13px] font-medium truncate text-white">User</span>
-              <span id="userRoleLabel" class="block text-[11.5px] text-[#8b8b95] truncate">Role</span>
-            </span>
-          </button>
-          <div id="userMenu" class="hidden absolute left-0 bottom-full mb-1 w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg py-1 z-50">
-            <div class="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
-              <div id="userMenuName" class="text-[13px] font-medium">User</div>
-              <div id="userMenuRole" class="text-[12px] text-slate-500">Role</div>
-            </div>
-            <a href="login.html" class="w-full flex items-center gap-2 px-3 py-2 text-[13px] hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="home"></span>All my apps</a>
-            <button onclick="doLogout()" class="w-full flex items-center gap-2 text-left px-3 py-2 text-[13px] text-red-600 hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="logout"></span>Sign out</button>
+        <div class="side-foot shrink-0">PcByte Computers Corp.<br><span class="opacity-70">We make it happen</span></div>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <div class="flex-1 flex flex-col overflow-hidden min-w-0">
+      <div class="page-head shrink-0">
+        <div id="topbarTitle" class="page-title flex-1 min-w-[9rem]">Dashboard</div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label id="periodWrap" class="head-select">
+            <span class="text-slate-400"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="3"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></svg></span>
+            <select id="globalPeriod" onchange="onPeriodChange()" aria-label="Pay period" class="max-w-[160px]"></select>
+          </label>
+          <div id="branchSwitcherWrap" class="hidden items-center">
+            <label class="head-select">
+              <span class="text-slate-400"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V6.5l7-3 7 3V20"/><path d="M9.5 20v-4h5v4M9 9.5h.01M15 9.5h.01M9 13h.01M15 13h.01"/></svg></span>
+              <select id="branchSwitcher" onchange="onBranchSwitch()" aria-label="Branch" class="max-w-[140px]"></select>
+            </label>
           </div>
+          <div id="branchIndicator" class="hidden head-select !pr-3">
+            <span class="text-slate-400"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V6.5l7-3 7 3V20"/><path d="M9.5 20v-4h5v4M9 9.5h.01M15 9.5h.01M9 13h.01M15 13h.01"/></svg></span><span id="branchIndicatorName" class="font-medium">Branch</span>
+          </div>
+          <div id="topbarActions" class="flex items-center gap-2"></div>
         </div>
       </div>
+      <main id="content" class="flex-1 overflow-y-auto px-4 md:px-8 py-5 md:py-6">
+        <div id="contentInner" class="w-full max-w-app mx-auto"></div>
+      </main>
     </div>
-  </aside>
-
-  <!-- MAIN -->
-  <div class="flex-1 flex flex-col overflow-hidden min-w-0">
-    <header class="min-h-14 flex flex-wrap items-center gap-x-2 gap-y-2 px-4 md:px-6 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0 z-20">
-      <button onclick="toggleSidebar()" class="lg:hidden -ml-1 w-9 h-9 grid place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300" aria-label="Menu">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      </button>
-      <div id="topbarTitle" class="flex-1 min-w-[9rem] text-[15px] font-semibold">Dashboard</div>
-
-      <label id="periodWrap" class="flex items-center gap-1.5 h-8 pl-2.5 pr-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[13px]">
-        <span class="text-slate-400"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="3"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></svg></span>
-        <select id="globalPeriod" onchange="onPeriodChange()" aria-label="Pay period" class="h-7 pl-0 pr-7 border-0 bg-transparent text-[13px] font-medium cursor-pointer focus:!shadow-none max-w-[160px]"></select>
-      </label>
-      <div id="branchSwitcherWrap" class="hidden items-center">
-        <label class="flex items-center gap-1.5 h-8 pl-2.5 pr-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[13px]">
-          <span class="text-slate-400"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V6.5l7-3 7 3V20"/><path d="M9.5 20v-4h5v4M9 9.5h.01M15 9.5h.01M9 13h.01M15 13h.01"/></svg></span>
-          <select id="branchSwitcher" onchange="onBranchSwitch()" aria-label="Branch" class="h-7 pl-0 pr-7 border-0 bg-transparent text-[13px] font-medium cursor-pointer focus:!shadow-none max-w-[140px]"></select>
-        </label>
-      </div>
-      <div id="branchIndicator" class="hidden items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-[13px] font-medium">
-        <span class="text-slate-400"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V6.5l7-3 7 3V20"/><path d="M9.5 20v-4h5v4M9 9.5h.01M15 9.5h.01M9 13h.01M15 13h.01"/></svg></span><span id="branchIndicatorName">Branch</span>
-      </div>
-      <button onclick="openPalette()" class="h-8 flex items-center gap-2 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-[13px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800" title="Search (⌘K or /)" aria-label="Search">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><span class="hidden xl:inline">Search</span><kbd class="hidden xl:inline text-[11px] px-1 rounded border border-slate-200 dark:border-slate-700 text-slate-400">⌘K</kbd>
-      </button>
-      <div id="topbarActions" class="flex items-center gap-2"></div>
-    </header>
-
-    <main id="content" class="flex-1 overflow-y-auto px-4 md:px-6 py-5 md:py-6">
-      <div id="contentInner" class="w-full max-w-app mx-auto"></div>
-    </main>
   </div>
 </div>
 
@@ -453,15 +469,15 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="alerts.js?v=15"></script>
-<script src="auth.js?v=15"></script>
-<script src="payroll-core.js?v=15"></script>
-<script src="admin-disputes.js?v=15"></script>
-<script src="dashboard.js?v=15"></script>
-<script src="systems-ui.js?v=15"></script>
-<script src="tickets.js?v=15"></script>
-<script src="isp.js?v=15"></script>
-<script src="app.js?v=15"></script>
+<script src="alerts.js?v=16"></script>
+<script src="auth.js?v=16"></script>
+<script src="payroll-core.js?v=16"></script>
+<script src="admin-disputes.js?v=16"></script>
+<script src="dashboard.js?v=16"></script>
+<script src="systems-ui.js?v=16"></script>
+<script src="tickets.js?v=16"></script>
+<script src="isp.js?v=16"></script>
+<script src="app.js?v=16"></script>
 
 </body>
 </html>

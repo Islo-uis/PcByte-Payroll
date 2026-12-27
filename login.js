@@ -2,14 +2,14 @@
    Sign-in for everyone, by Employee ID + PIN.
    After sign-in, a launcher shows what this person can open:
    their own timesheet and pay (everyone), and the office systems
-   an admin has given them (PayTrack, Tickets, Internet).
+   an admin has given them (Payroll, Tickets, Internet).
    A staff username sign-in remains for setup accounts that are
    not tied to an employee.
    ============================================================ */
 var EMP_SESSION = 'paytrack_emp_session';
 var LOCK_KEY = 'paytrack_emp_lock';
 var APP_INFO = {
-  payroll: { name: 'PayTrack', desc: 'Payroll, timesheets, leave and pay disputes', home: 'dashboard', icon: 'cash' },
+  payroll: { name: 'Payroll', desc: 'Payroll, timesheets, leave and pay disputes', home: 'dashboard', icon: 'cash' },
   tickets: { name: 'Tickets', desc: 'Task ticketing for the team', home: 'tk-inbox', icon: 'ticket' },
   isp: { name: 'Internet', desc: 'Subscribers, billing, SMS and email', home: 'isp-overview', icon: 'wifi' }
 };
@@ -84,9 +84,9 @@ function toggleStaffMode() {
 }
 
 function appCard(href, onclick, tileCls, ico, name, desc, tag) {
-  return '<a ' + (href ? 'href="' + href + '"' : 'href="#" onclick="' + onclick + ';return false"') + ' class="group flex items-center gap-4 p-4 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-white/10 hover:ring-2 hover:ring-blue-500/60">' +
+  return '<a ' + (href ? 'href="' + href + '"' : 'href="#" onclick="' + onclick + ';return false"') + ' class="group flex items-center gap-4 p-4 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-blue-500 hover:shadow-md transition-shadow">' +
     '<span class="sys-tile ' + tileCls + ' !w-11 !h-11 !rounded-[10px]">' + icon(ico, '!w-5 !h-5') + '</span>' +
-    '<span class="flex-1 min-w-0"><span class="flex items-center gap-2 text-[15px] font-semibold">' + esc(name) + (tag ? '<span class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">' + esc(tag) + '</span>' : '') + '</span>' +
+    '<span class="flex-1 min-w-0"><span class="flex items-center gap-2 text-[15px] font-medium">' + esc(name) + (tag ? '<span class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">' + esc(tag) + '</span>' : '') + '</span>' +
     '<span class="block text-[13px] text-slate-500 truncate mt-0.5">' + esc(desc) + '</span></span>' +
     '<span class="text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-transform">' + icon('arrow') + '</span></a>';
 }
@@ -101,19 +101,19 @@ function showLauncher() {
   document.getElementById('launchSub').textContent = (emp ? emp.empId + ' · ' : '') + (u ? roleLabelOf(u) : 'Employee') + (u && u.role !== 'admin' && u.branchId ? ' · ' + getBranchName(u.branchId) : '');
   var mine = '';
   if (emp) {
-    mine = '<div class="text-[12px] font-medium text-[#8b8b95] mb-2">Just for you</div>' +
+    mine = '<div class="text-[10.5px] font-semibold uppercase tracking-[.08em] text-slate-500 mb-2.5">Just for you</div>' +
       appCard('employee.html', null, 'portal', 'clock', 'My timesheet & pay', 'Your hours, payslips, leave and requests', '') + '<div class="h-7"></div>';
   }
   document.getElementById('launchMine').innerHTML = mine;
   var off = '';
   if (systems.length) {
-    off = '<div class="text-[12px] font-medium text-[#8b8b95] mb-2">Office</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">';
+    off = '<div class="text-[10.5px] font-semibold uppercase tracking-[.08em] text-slate-500 mb-2.5">Byte Plus apps</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">';
     systems.forEach(function (k) {
       var a = APP_INFO[k], tag = k === 'payroll' && u.role === 'branch' ? getBranchName(u.branchId) : '';
       off += appCard(null, "openApp('" + k + "')", k, a.icon, a.name, a.desc, tag);
     });
     off += '</div>';
-    if (u.role !== 'admin') off += '<p class="text-[12.5px] text-[#8b8b95] mt-4">Need another system? Ask an admin to add it under Access.</p>';
+    if (u.role !== 'admin') off += '<p class="text-[12.5px] text-slate-500 mt-4">Need another system? Ask an admin to add it under Access.</p>';
   }
   document.getElementById('launchOffice').innerHTML = off;
   document.getElementById('signinView').classList.add('hidden');

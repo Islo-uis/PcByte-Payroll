@@ -29,11 +29,11 @@
   function baseConfig() {
     var dark = themeIsDark();
     return {
-      background: dark ? '#1a1a1e' : '#ffffff',
-      color: dark ? '#f0f0f8' : '#1a1a1e',
-      confirmButtonColor: '#4c52cc',
+      background: dark ? '#213343' : '#ffffff',
+      color: dark ? '#eaf0f6' : '#33475b',
+      confirmButtonColor: '#1a78dc',
       cancelButtonColor: 'transparent',
-      cancelButtonTextColor: dark ? '#d1d1d7' : '#3f3f46',
+      cancelButtonTextColor: dark ? '#84bdfb' : '#1a78dc',
       customClass: {
         popup: 'rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl',
         title: 'text-lg font-semibold',
@@ -71,8 +71,8 @@
       showConfirmButton: false,
       timer: 2800,
       timerProgressBar: true,
-      background: dark ? '#1a1a1e' : '#ffffff',
-      color: dark ? '#f0f0f8' : '#1a1a1e',
+      background: dark ? '#213343' : '#ffffff',
+      color: dark ? '#eaf0f6' : '#33475b',
       customClass: { popup: 'pt-toast pt-toast-' + icon },
       didOpen: function (el) {
         el.addEventListener('mouseenter', Swal.stopTimer);
@@ -94,7 +94,7 @@
       cancelButtonText: opts.cancelText || 'Cancel',
       reverseButtons: true,
       focusCancel: opts.focusCancel !== false,
-      confirmButtonColor: opts.danger ? '#c63636' : '#4c52cc'
+      confirmButtonColor: opts.danger ? '#d94c53' : '#1a78dc'
     })).then(function (r) {
       return !!r.isConfirmed;
     });
@@ -127,7 +127,7 @@
       title: title,
       text: text || '',
       confirmButtonText: 'OK',
-      confirmButtonColor: '#c63636'
+      confirmButtonColor: '#d94c53'
     }));
   };
 
@@ -138,7 +138,7 @@
       title: title,
       text: text || '',
       confirmButtonText: 'OK',
-      confirmButtonColor: '#2a9d5f'
+      confirmButtonColor: '#00a38d'
     }));
   };
 

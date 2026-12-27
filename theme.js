@@ -1,37 +1,49 @@
 /* =================================================================
-   PayTrack design system: one source for the admin app, the
-   staff sign-in and the employee portal.
+   Byte Plus design system: one source for the admin app, the
+   sign-in and the employee portal.
 
-   Look: flat and quiet. Neutral greys, white surfaces with 1px
-   hairlines, no drop shadows on content, one indigo accent used
-   only for actions and the current selection. Geist for text,
-   Geist Mono for IDs and times. Icons are 1.6px line glyphs that
-   sit inline with text: no tiles, no gradients.
+   Byte Plus by PcByte. Layout follows a CRM workspace: navy chrome
+   (top bar and side nav), a light blue-grey canvas, white cards with
+   blue-grey hairlines and uppercase table headers. Colour comes from
+   the PcByte logo: brand blue for actions and links, orange as the
+   accent. Lexend Deca for text. Flat line icons inline with text.
 
    Existing markup uses Tailwind's palette names (blue-600, slate-200,
-   …). They are remapped here so the whole app changes in one place.
-   Must load right after the Tailwind CDN script.
+   …). They are remapped here so the whole app changes in one place:
+   blue/indigo/violet/sky → brand blue, pink/orange → logo orange,
+   cyan/teal → teal, slate & friends → blue-grey neutrals. Must load right after the
+   Tailwind CDN script.
    ================================================================= */
 (function () {
   var grey = {
-    50: '#f7f7f8', 100: '#efeff2', 200: '#e0e0e6', 300: '#cdcdd4', 400: '#a1a1ab',
-    500: '#71717b', 600: '#56565f', 700: '#3f3f46', 800: '#27272b', 900: '#1a1a1e', 950: '#111113'
+    50: '#f5f8fa', 100: '#eaf0f6', 200: '#dfe3eb', 300: '#cbd6e2', 400: '#7c98b6',
+    500: '#516f90', 600: '#425b76', 700: '#33475b', 800: '#2d3e50', 900: '#213343', 950: '#17222e'
   };
-  var indigo = {
-    50: '#f2f3fe', 100: '#e5e7fc', 200: '#cdd0f8', 300: '#a9aef1', 400: '#8188e6', 500: '#6168da',
-    600: '#4c52cc', 700: '#4045b0', 800: '#36398d', 900: '#2e3171', 950: '#1c1d44'
+  // Byte Plus brand blue, sampled from the PcByte logo ("BYTE").
+  var brand = {
+    50: '#eef6ff', 100: '#d9ebff', 200: '#b5d8ff', 300: '#84bdfb', 400: '#4ea0f5', 500: '#2b8cef',
+    600: '#1a78dc', 700: '#1563b8', 800: '#164f8f', 900: '#163f6f', 950: '#0f2747'
+  };
+  // Accent orange, from the logo's swoosh.
+  var orange = {
+    50: '#fff6ec', 100: '#ffe9cf', 200: '#fed09d', 300: '#fcb062', 400: '#f8962f', 500: '#f08a1c',
+    600: '#dc7410', 700: '#b65a0e', 800: '#8f4612', 900: '#733a12', 950: '#3e1c06'
+  };
+  var teal = {
+    50: '#e5f5f8', 100: '#c7eaf0', 200: '#9bd8e3', 300: '#6cc5d4', 400: '#3ab2c5', 500: '#00a4bd',
+    600: '#0091ae', 700: '#007a8c', 800: '#00616f', 900: '#004a55', 950: '#002a31'
   };
   var green = {
-    50: '#effaf3', 100: '#d8f3e1', 200: '#b2e6c5', 300: '#7fd2a1', 400: '#4bb87b', 500: '#2a9d5f',
-    600: '#1f7f4b', 700: '#1b653e', 800: '#195034', 900: '#16422c', 950: '#0a2517'
+    50: '#e5f8f6', 100: '#c8f0ea', 200: '#99e3d8', 300: '#5fd3c2', 400: '#2ac7b0', 500: '#00bda5',
+    600: '#00a38d', 700: '#00806e', 800: '#006657', 900: '#004f44', 950: '#002e28'
   };
   var amber = {
-    50: '#fdf8ec', 100: '#f9ecc9', 200: '#f2d68f', 300: '#ebbb55', 400: '#e5a12f', 500: '#d4841a',
-    600: '#b86513', 700: '#934a13', 800: '#783c16', 900: '#653316', 950: '#3a1908'
+    50: '#fef8f0', 100: '#fcebd0', 200: '#f9d9a2', 300: '#f5c26b', 400: '#f2b04a', 500: '#e8a33a',
+    600: '#c7832a', 700: '#9a6516', 800: '#7a4f12', 900: '#5e3d0f', 950: '#352207'
   };
   var red = {
-    50: '#fdf3f3', 100: '#fbe4e4', 200: '#f8cdcd', 300: '#f2a8a8', 400: '#e97777', 500: '#dc4f4f',
-    600: '#c63636', 700: '#a62a2a', 800: '#892626', 900: '#722525', 950: '#3e0f0f'
+    50: '#fdedee', 100: '#fbd9db', 200: '#f8b4b7', 300: '#f5868b', 400: '#f26b71', 500: '#f2545b',
+    600: '#d94c53', 700: '#b83e44', 800: '#943237', 900: '#73272b', 950: '#3f1517'
   };
 
   window.tailwind = window.tailwind || {};
@@ -40,25 +52,25 @@
     theme: {
       extend: {
         fontFamily: {
-          sans: ['Geist', 'system-ui', '-apple-system', 'sans-serif'],
-          mono: ['"Geist Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          sans: ['"Lexend Deca"', 'system-ui', '-apple-system', 'sans-serif'],
+          mono: ['"Roboto Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
         },
-        maxWidth: { app: '1400px' },
+        maxWidth: { app: '1440px' },
         colors: {
           slate: grey, gray: grey, zinc: grey, neutral: grey, stone: grey,
-          blue: indigo, indigo: indigo, violet: indigo, purple: indigo, sky: indigo, cyan: indigo, teal: indigo,
-          pink: indigo, fuchsia: indigo, rose: red,
+          blue: brand, indigo: brand, violet: brand, purple: brand, sky: brand,
+          pink: orange, fuchsia: orange, accent: orange,
+          cyan: teal, teal: teal, rose: red,
           emerald: green, green: green, lime: green,
-          amber: amber, yellow: amber, orange: amber,
+          amber: amber, yellow: amber, orange: orange,
           red: red
         },
-        borderRadius: { sm: '4px', DEFAULT: '6px', md: '6px', lg: '8px', xl: '10px', '2xl': '12px', '3xl': '14px' },
-        // Content is flat; only floating layers (menus, dialogs) get a shadow
+        borderRadius: { sm: '3px', DEFAULT: '3px', md: '3px', lg: '4px', xl: '6px', '2xl': '8px', '3xl': '10px' },
         boxShadow: {
-          sm: 'none', DEFAULT: 'none', md: 'none',
-          lg: '0 8px 24px -12px rgb(17 17 19 / .18)',
-          xl: '0 16px 40px -16px rgb(17 17 19 / .24)',
-          '2xl': '0 16px 40px -16px rgb(17 17 19 / .24)'
+          sm: '0 1px 2px rgb(33 51 67 / .06)', DEFAULT: '0 1px 3px rgb(33 51 67 / .08)', md: '0 2px 6px rgb(33 51 67 / .08)',
+          lg: '0 4px 16px -2px rgb(33 51 67 / .16)',
+          xl: '0 12px 32px -8px rgb(33 51 67 / .28)',
+          '2xl': '0 12px 32px -8px rgb(33 51 67 / .28)'
         },
         fontWeight: { bold: '600', extrabold: '600' }
       }
