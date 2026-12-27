@@ -21,43 +21,14 @@ function resolveMe() {
   if (!e || e.status === 'archived' || e.status === 'inactive') return null;
   return e;
 }
-function getLocks() { try { return JSON.parse(localStorage.getItem(EMP_LOCK_KEY) || '{}'); } catch (e) { return {}; } }
-function setLocks(l) { try { localStorage.setItem(EMP_LOCK_KEY, JSON.stringify(l)); } catch (e) {} }
 
-function portalLogin() {
-  var idIn = (document.getElementById('pEmpId').value || '').trim().toLowerCase();
-  var pin = document.getElementById('pPin').value || '';
-  var err = document.getElementById('pError');
-  err.classList.add('hidden');
-  function fail(msg) { err.textContent = msg; err.classList.remove('hidden'); document.getElementById('pPin').value = ''; }
-
-  var locks = getLocks(), lk = locks[idIn];
-  if (lk && lk.until && lk.until > Date.now()) {
-    fail('Too many attempts. Try again in ' + Math.ceil((lk.until - Date.now()) / 60000) + ' minute(s).');
-    return;
-  }
-  var emp = null;
-  for (var i = 0; i < state.employees.length; i++) if ((state.employees[i].empId || '').toLowerCase() === idIn) { emp = state.employees[i]; break; }
-  if (!emp || String(emp.pin || '') !== pin) {
-    lk = lk && !(lk.until && lk.until <= Date.now()) ? lk : { count: 0 };
-    lk.count++;
-    if (lk.count >= 5) { lk.until = Date.now() + 5 * 60000; lk.count = 0; }
-    locks[idIn] = lk; setLocks(locks);
-    fail(lk.until ? 'Too many attempts. Portal locked for 5 minutes.' : 'Employee ID or PIN is incorrect.');
-    return;
-  }
-  if (emp.status === 'archived' || emp.status === 'inactive') { fail('Your portal access is inactive. Please contact your branch manager.'); return; }
-  delete locks[idIn]; setLocks(locks);
-  sessionStorage.setItem(EMP_SESSION_KEY, JSON.stringify({ id: emp.id, at: new Date().toISOString() }));
-  me = emp;
-  empLog('LOGIN', 'Portal', emp.id, emp.name + ' signed in to the Employee Portal');
-  showPortal();
-}
 function portalLogout() {
   if (me) empLog('LOGOUT', 'Portal', me.id, me.name + ' signed out of the Employee Portal');
   sessionStorage.removeItem(EMP_SESSION_KEY);
+  clearSession();
+  try { sessionStorage.removeItem('paytrack_page'); } catch (e) {}
   me = null;
-  location.reload();
+  location.href = 'login.html';
 }
 
 /* Activity log entries attributed to the employee (not to a staff account) */
@@ -80,8 +51,10 @@ function applyBranding() {
 }
 var TABS = ['home', 'timesheet', 'payslips', 'requests'];
 function showPortal() {
-  document.getElementById('loginView').classList.add('hidden');
   document.getElementById('portalView').classList.remove('hidden');
+  // Office systems are separate from the employee's own records
+  var apps = document.getElementById('myAppsLink'), office = empSystems(me).length > 0;
+  apps.classList.toggle('hidden', !office); apps.classList.toggle('flex', office);
   document.getElementById('meAvatar').textContent = initials(me.name);
   document.getElementById('meName').textContent = me.name;
   document.getElementById('meSub').textContent = (me.empId || '') + ' · ' + getBranchName(me.branchId);
@@ -99,14 +72,12 @@ function switchTab(tab) {
   if (history.replaceState) history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('.ptab').forEach(function (b) {
     var on = b.getAttribute('data-tab') === tab;
-    b.classList.toggle('border-blue-600', on);
-    b.classList.toggle('text-slate-900', on);
-    b.classList.toggle('dark:text-slate-100', on);
+    b.classList.toggle('border-white', on);
+    b.classList.toggle('text-white', on);
     b.classList.toggle('font-medium', on);
     b.classList.toggle('border-transparent', !on);
-    b.classList.toggle('text-slate-500', !on);
-    b.classList.toggle('hover:text-slate-900', !on);
-    b.classList.toggle('dark:hover:text-slate-100', !on);
+    b.classList.toggle('text-[#a1a1ab]', !on);
+    b.classList.toggle('hover:text-white', !on);
   });
   document.querySelectorAll('.btab').forEach(function (b) {
     var on = b.getAttribute('data-tab') === tab;
@@ -1183,7 +1154,7 @@ function renderRequests() {
   applyBranding();
   me = resolveMe();
   if (me) showPortal();
-  else { sessionStorage.removeItem(EMP_SESSION_KEY); document.getElementById('loginView').classList.remove('hidden'); }
+  else { sessionStorage.removeItem(EMP_SESSION_KEY); location.replace('login.html'); return; }
 
   document.getElementById('leaveStart').addEventListener('change', function () { var e = document.getElementById('leaveEnd'); if (!e.value || e.value < this.value) e.value = this.value; updateDaysPreview(); });
   document.getElementById('leaveEnd').addEventListener('change', updateDaysPreview);

@@ -17,6 +17,8 @@ var state = {
   logs: [],
   disputes: [],
   adjustments: [],
+  tickets: [],
+  isp: null,
   settings: { theme: 'light', currency: '₱', grace: 0, absentRule: 'full_day', company: '', disputeSlaDays: 5, disputeWindowDays: 60 }
 };
 var STORE_KEY = 'paytrack_crm_v3';
@@ -89,6 +91,8 @@ function loadState() {
         state.logs = p.logs || [];
         state.disputes = p.disputes || [];
         state.adjustments = p.adjustments || [];
+        state.tickets = p.tickets || [];
+        state.isp = p.isp || null;
         state.settings = p.settings || state.settings;
       }
     }
@@ -114,6 +118,7 @@ function loadState() {
     console.warn('[PayTrack] seeding demo. users:', state.users.length, 'branches:', state.branches.length);
     seedFresh();
   }
+  migrateAccess();
 }
 
 function seedFresh() {
@@ -204,11 +209,74 @@ function clearSession() { sessionStorage.removeItem(SESSION_KEY); }
 function currentUser() {
   var s = getSession();
   if (!s) return null;
-  for (var i = 0; i < state.users.length; i++) if (state.users[i].id === s.userId) return state.users[i];
+  for (var i = 0; i < state.users.length; i++) if (state.users[i].id === s.userId) return state.users[i].status === 'inactive' ? null : state.users[i];
   return null;
 }
 
 function isAdmin() { var u = currentUser(); return !!(u && u.role === 'admin'); }
+
+/* ---------- ACCESS ----------
+   Everyone with an Employee ID gets the employee portal (their own
+   timesheet, pay and requests). Office systems are separate and are
+   granted by an admin per employee:
+     role 'employee'   → portal only, plus any apps assigned
+     role 'supervisor' → PayTrack for their branch, plus apps assigned
+     role 'admin'      → every system, all branches
+   apps: extra systems, e.g. ['tickets', 'isp'].
+   Signing in with an Employee ID creates or updates a linked staff
+   account (users[].empLink) so the office screens can scope by branch. */
+var ACCESS_ROLES = { employee: 'Employee', supervisor: 'Supervisor', admin: 'Admin' };
+var OFFICE_SYSTEMS = ['payroll', 'tickets', 'isp'];
+var SYSTEM_LABELS = { payroll: 'PayTrack', tickets: 'Tickets', isp: 'Internet' };
+function empAccess(e) { var a = (e && e.access) || {}; return { role: a.role || 'employee', apps: (a.apps || []).slice() }; }
+function empSystems(e) {
+  var a = empAccess(e);
+  if (a.role === 'admin') return OFFICE_SYSTEMS.slice();
+  var out = a.role === 'supervisor' ? ['payroll'] : [];
+  a.apps.forEach(function (x) { if (x !== 'payroll' && OFFICE_SYSTEMS.indexOf(x) >= 0 && out.indexOf(x) < 0) out.push(x); });
+  return out;
+}
+function userCan(sys, u) {
+  u = u || currentUser(); if (!u) return false;
+  if (u.role === 'admin') return true;
+  if (sys === 'payroll') return u.role === 'branch';
+  return (u.apps || []).indexOf(sys) >= 0;
+}
+function userSystems(u) { return OFFICE_SYSTEMS.filter(function (s) { return userCan(s, u); }); }
+function linkedUserOf(empId) { for (var i = 0; i < state.users.length; i++) if (state.users[i].empLink === empId) return state.users[i]; return null; }
+function syncEmpUser(e) {
+  var sys = empSystems(e), a = empAccess(e), u = linkedUserOf(e.id);
+  var off = !sys.length || e.status === 'archived' || e.status === 'inactive';
+  if (off) { if (u) u.status = 'inactive'; return null; }
+  if (!u) { u = { id: uid(), empLink: e.id, createdAt: new Date().toISOString() }; state.users.push(u); }
+  u.name = e.name; u.username = e.empId; u.password = '';
+  u.role = a.role === 'admin' ? 'admin' : a.role === 'supervisor' ? 'branch' : 'staff';
+  u.branchId = u.role === 'admin' ? null : e.branchId;
+  u.apps = sys; u.status = 'active';
+  return u;
+}
+/* A supervisor's or admin's own timesheet, leave and pay stay separate from
+   office work: someone else has to decide on them. */
+function isOwnRecord(empId) { var u = currentUser(); return !!(u && u.empLink && u.empLink === empId); }
+function blockOwn(empId) {
+  if (!isOwnRecord(empId)) return false;
+  if (window.errorDialog) errorDialog('This is your own request', 'Your own timesheet, leave and pay are kept separate from office work. Another supervisor or an admin has to decide on it.');
+  return true;
+}
+function roleLabelOf(u) {
+  if (!u) return '';
+  if (u.role === 'admin') return 'Admin';
+  if (u.role === 'branch') return u.empLink ? 'Supervisor' : 'Branch';
+  return 'Staff';
+}
+/* One-time: give the demo employees different access so the flows can be tried */
+function migrateAccess() {
+  if (state.settings.accessV1) return;
+  var demo = { 'EMP-0002': { role: 'admin', apps: [] }, 'EMP-0001': { role: 'supervisor', apps: ['tickets'] }, 'EMP-0003': { role: 'employee', apps: ['isp'] } };
+  state.employees.forEach(function (e) { if (!e.access) e.access = demo[e.empId] || { role: 'employee', apps: [] }; syncEmpUser(e); });
+  state.settings.accessV1 = true;
+  saveState();
+}
 function requireAdmin() {
   if (!isAdmin()) { toast('Access denied. Admin only.', 'red'); return false; }
   return true;

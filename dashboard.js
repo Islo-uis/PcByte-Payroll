@@ -12,7 +12,7 @@ var dashMetric = 'net';   // trend chart: 'net' pay or 'hours'
 /* ---------- Shared helpers (admin + portal) ---------- */
 var UI = {
   card: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg',
-  head: 'flex items-center justify-between gap-3 px-4 h-12 border-b border-slate-200 dark:border-slate-800',
+  head: 'card-head flex items-center justify-between gap-3 px-4 h-12 border-b border-slate-200 dark:border-slate-800 rounded-t-lg',
   title: 'text-[13.5px] font-semibold',
   btn: 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[12.5px] font-medium whitespace-nowrap',
   primary: 'bg-blue-600 hover:bg-blue-700 text-white',
@@ -115,26 +115,30 @@ function actionQueue() {
     var e = getEmployee(d.empId) || { name: '?' };
     if (d.corrections) {
       var days = d.corrections.map(function (c) { return fmtDate(c.date).replace(/, \d{4}$/, ''); });
-      q.push({ at: d.createdAt, icon: 'clock', who: e.name, what: 'Timesheet correction · ' + days.slice(0, 3).join(', ') + (days.length > 3 ? ' +' + (days.length - 3) : ''),
+      q.push({ empId: d.empId, at: d.createdAt, icon: 'clock', who: e.name, what: 'Timesheet correction · ' + days.slice(0, 3).join(', ') + (days.length > 3 ? ' +' + (days.length - 3) : ''),
         actions: [['Review', "openDisputeDetail('" + d.id + "')", 'ghost'], ['Approve', "dashDo(dspApproveTimesheet,'" + d.id + "')", 'primary']] });
     } else {
       var late = disputeIsOverdue(d);
-      q.push({ at: d.createdAt, icon: 'chat', who: e.name, what: d.ticketNo + ' · ' + categoryLabelOf(d.category), flag: late ? 'Past target' : '',
+      q.push({ empId: d.empId, at: d.createdAt, icon: 'chat', who: e.name, what: d.ticketNo + ' · ' + categoryLabelOf(d.category), flag: late ? 'Past target' : '',
         actions: [['Open', "openDisputeDetail('" + d.id + "')", 'primary']] });
     }
   });
   pendingLeaveRequests().forEach(function (l) {
     var e = getEmployee(l.empId) || { name: '?' };
-    q.push({ at: l.createdAt || l.startDate, icon: 'calendar', who: e.name,
+    q.push({ empId: l.empId, at: l.createdAt || l.startDate, icon: 'calendar', who: e.name,
       what: leaveTypeLabel(l.leaveType) + ' · ' + fmtDate(l.startDate).replace(/, \d{4}$/, '') + (l.endDate !== l.startDate ? '–' + fmtDate(l.endDate).replace(/, \d{4}$/, '') : '') + ' · ' + l.days + ' day' + (l.days !== 1 ? 's' : ''),
       actions: [['Decline', "dashDo(rejectLeave,'" + l.id + "')", 'ghost'], ['Approve', "dashDo(approveLeave,'" + l.id + "')", 'primary']] });
   });
   pendingCashAdvanceRequests().forEach(function (d) {
     var e = getEmployee(d.empId) || { name: '?' };
-    q.push({ at: d.createdAt, icon: 'cash', who: e.name, what: 'Cash advance · ' + fmt$(d.balance) + ' at ' + fmt$(d.amount) + ' per cutoff',
+    q.push({ empId: d.empId, at: d.createdAt, icon: 'cash', who: e.name, what: 'Cash advance · ' + fmt$(d.balance) + ' at ' + fmt$(d.amount) + ' per cutoff',
       actions: [['Decline', "dashDo(rejectCashAdvance,'" + d.id + "')", 'ghost'], ['Approve', "dashDo(approveCashAdvance,'" + d.id + "')", 'primary']] });
   });
   q.sort(function (a, b) { return String(a.at || '').localeCompare(String(b.at || '')); });
+  q.forEach(function (it) {
+    if (!isOwnRecord(it.empId)) return;
+    it.who += ' (you)'; it.flag = 'Another approver decides'; it.actions = [];
+  });
   return q;
 }
 /* Run an approve/decline action, then stay on the dashboard */
@@ -163,11 +167,11 @@ function dashMetrics(series, period, emps) {
   emps.forEach(function (e) { ids[e.id] = 1; if (!isRestDay(e, t)) scheduledToday++; });
   scopedAttendance().forEach(function (a) { if (a.date === t && ids[a.empId] && a.dayStatus === 'present') present++; });
 
-  var cell = function (label, value, sub) {
-    return '<div class="min-w-0"><div class="text-[12px] text-slate-500">' + label + '</div><div class="text-[18px] xl:text-[22px] font-semibold tracking-tight leading-tight mt-1 whitespace-nowrap">' + value + '</div>' + sub + '</div>';
+  var cell = function (label, value, sub, hero) {
+    return '<div class="min-w-0' + (hero ? ' metric-hero' : '') + '"><div class="text-[12px] text-slate-500">' + label + '</div><div class="text-[18px] xl:text-[22px] font-semibold tracking-tight leading-tight mt-1 whitespace-nowrap">' + value + '</div>' + sub + '</div>';
   };
   var h = '<div class="' + UI.card + ' metric-strip mb-4" style="--cols:5">';
-  h += cell('Net payroll', fmt$(cur.net), deltaHtml(cur.net, prev && prev.net, vs, null));
+  h += cell('Net payroll', fmt$(cur.net), deltaHtml(cur.net, prev && prev.net, vs, null), true);
   h += cell('Gross pay', fmt$(cur.gross), deltaHtml(cur.gross, prev && prev.gross, vs, null));
   h += cell('Deductions', fmt$(cur.ded), '<div class="text-[12px] text-slate-400 mt-1">' + (cur.gross ? (cur.ded / cur.gross * 100).toFixed(1) : '0') + '% of gross</div>');
   h += cell('Hours worked', cur.hours.toLocaleString() + ' h', deltaHtml(cur.hours, prev && prev.hours, vs, true));
