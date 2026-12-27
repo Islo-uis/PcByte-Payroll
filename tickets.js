@@ -28,7 +28,7 @@ var TK_CATEGORIES = [
   { id: 'payroll', label: 'Payroll' },
   { id: 'other', label: 'Other' }
 ];
-var tkFilter = { q: '', pri: 'all', cat: 'all', sort: 'due' };
+var tkFilter = { q: '', pri: 'all', cat: 'all', sort: 'due', status: 'all', owner: 'all', tech: 'all' };
 var tkOpenId = null, tkComposeMode = 'reply';
 
 function tkCategoryLabel(id) { for (var i = 0; i < TK_CATEGORIES.length; i++) if (TK_CATEGORIES[i].id === id) return TK_CATEGORIES[i].label; return 'Other'; }
@@ -143,7 +143,8 @@ function tkDue(t) {
 
 /* ---------- Router ---------- */
 function renderTickets() {
-  tkEnsureSeed();
+  tkEnsureSeed(); tkEnsureDispatch();
+  if (currentPage === 'tk-dispatch') return renderDispatch();
   if (currentPage === 'tk-board') return renderTicketBoard();
   if (currentPage === 'tk-insights') return renderTicketInsights();
   renderTicketList();
@@ -179,25 +180,39 @@ function renderTicketList() {
   h += '<div class="card-head flex flex-wrap items-center gap-2 px-3 py-2.5 border-b border-slate-200 dark:border-slate-800">' +
     '<label class="relative flex-1 min-w-[180px]"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">' + icon('search') + '</span>' +
     '<input id="tkSearch" value="' + esc(tkFilter.q) + '" oninput="tkFilter.q=this.value;tkPaintTable()" placeholder="Search tickets, people, IDs" class="' + FIELD + ' !h-8 !pl-8"></label>' +
-    tkSelect('pri', [['all', 'Any priority']].concat(Object.keys(TK_PRIORITY).map(function (k) { return [k, TK_PRIORITY[k].label]; }))) +
-    tkSelect('cat', [['all', 'Any category']].concat(TK_CATEGORIES.map(function (c) { return [c.id, c.label]; }))) +
-    tkSelect('sort', [['due', 'Sort: due first'], ['priority', 'Sort: priority'], ['updated', 'Sort: last updated'], ['created', 'Sort: newest']]) +
-    '</div><div id="tkTable"></div></div>';
+    '<div class="flex gap-2 overflow-x-auto no-scrollbar w-full lg:w-auto">' + tkFilterSelects(currentPage !== 'tk-closed') +
+    tkSelect('sort', [['due', 'Sort: due first'], ['priority', 'Sort: priority'], ['updated', 'Sort: last updated'], ['created', 'Sort: newest'], ['tech', 'Sort: technician']]) +
+    '</div></div><div id="tkTable"></div></div>';
   document.getElementById('contentInner').innerHTML = h;
   tkPaintTable();
 }
-function tkSelect(key, opts) {
-  return '<select onchange="tkFilter.' + key + '=this.value;tkPaintTable()" class="' + FIELD + ' !h-8 !w-auto !pr-8 !text-[13px]">' +
+function tkFilterSelects(withStatus) {
+  return (withStatus ? tkSelect('status', [['all', 'Any status'], ['open', 'Open'], ['in_progress', 'In progress'], ['waiting', 'Waiting on requester']]) : '') +
+    tkSelect('pri', [['all', 'Any priority']].concat(Object.keys(TK_PRIORITY).map(function (k) { return [k, TK_PRIORITY[k].label]; }))) +
+    tkSelect('cat', [['all', 'Any category']].concat(TK_CATEGORIES.map(function (c) { return [c.id, c.label]; }))) +
+    tkSelect('owner', [['all', 'Any owner'], ['none', 'Unassigned']].concat(tkAgents().map(function (u) { return [u.id, u.name]; }))) +
+    tkSelect('tech', [['all', 'Any technician'], ['none', 'No technician']].concat(tkDisp().techs.map(function (x) { return [x.id, x.name]; })));
+}
+function tkPassFilters(t) {
+  if (tkFilter.pri !== 'all' && t.priority !== tkFilter.pri) return false;
+  if (tkFilter.cat !== 'all' && t.category !== tkFilter.cat) return false;
+  if (tkFilter.status !== 'all' && t.status !== tkFilter.status) return false;
+  if (tkFilter.owner !== 'all' && (tkFilter.owner === 'none' ? !!t.assigneeId : t.assigneeId !== tkFilter.owner)) return false;
+  if (tkFilter.tech !== 'all' && (tkFilter.tech === 'none' ? !!t.techId : t.techId !== tkFilter.tech)) return false;
+  return true;
+}
+function tkFiltersOn() { return ['pri', 'cat', 'status', 'owner', 'tech'].some(function (k) { return tkFilter[k] !== 'all'; }); }
+function tkSelect(key, opts, after) {
+  return '<select onchange="tkFilter.' + key + '=this.value;' + (after || 'tkPaintTable()') + '" class="' + FIELD + ' !h-9 md:!h-8 !w-auto !pr-8 !text-[13px] shrink-0">' +
     opts.map(function (o) { return '<option value="' + o[0] + '"' + (tkFilter[key] === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
 }
 function tkPaintTable() {
   var el = document.getElementById('tkTable'); if (!el) return;
   var words = tkFilter.q.toLowerCase().split(/\s+/).filter(Boolean);
   var rows = tkScoped().filter(tkViewFilter(currentPage)).filter(function (t) {
-    if (tkFilter.pri !== 'all' && t.priority !== tkFilter.pri) return false;
-    if (tkFilter.cat !== 'all' && t.category !== tkFilter.cat) return false;
+    if (!tkPassFilters(t)) return false;
     if (!words.length) return true;
-    var hay = (t.no + ' ' + t.subject + ' ' + t.requester + ' ' + tkUserName(t.assigneeId) + ' ' + tkCategoryLabel(t.category)).toLowerCase();
+    var hay = (t.no + ' ' + t.subject + ' ' + t.requester + ' ' + tkUserName(t.assigneeId) + ' ' + tkCategoryLabel(t.category) + ' ' + (t.site || '') + ' ' + ((tkTech(t.techId) || {}).name || '')).toLowerCase();
     return words.every(function (w) { return hay.indexOf(w) >= 0; });
   });
   var s = tkFilter.sort;
@@ -205,25 +220,37 @@ function tkPaintTable() {
     if (s === 'priority') return TK_PRIORITY[a.priority].rank - TK_PRIORITY[b.priority].rank || String(a.dueAt).localeCompare(String(b.dueAt));
     if (s === 'updated') return String(b.updatedAt).localeCompare(String(a.updatedAt));
     if (s === 'created') return String(b.createdAt).localeCompare(String(a.createdAt));
+    if (s === 'tech') return ((tkTech(a.techId) || {}).name || '~').localeCompare((tkTech(b.techId) || {}).name || '~') || String(a.dueAt).localeCompare(String(b.dueAt));
     if (currentPage === 'tk-closed') return String(b.resolvedAt).localeCompare(String(a.resolvedAt));
     return String(a.dueAt || '9').localeCompare(String(b.dueAt || '9'));
   });
   if (!rows.length) {
     el.innerHTML = '<div class="px-4 py-14 text-center"><div class="inline-flex items-center gap-2 text-[13.5px] text-slate-600 dark:text-slate-300">' + icon('check', 'text-emerald-600') +
-      (words.length || tkFilter.pri !== 'all' || tkFilter.cat !== 'all' ? 'No tickets match these filters.' : 'Nothing here. Nice work.') + '</div></div>';
+      (words.length || tkFiltersOn() ? 'No tickets match these filters.' : 'Nothing here. Nice work.') + '</div></div>';
     return;
   }
   var th = 'px-3 py-2 text-left text-[12px] font-medium text-slate-500 whitespace-nowrap';
-  var h = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>' +
-    '<th class="' + th + ' w-8 !pl-4"></th><th class="' + th + '">Ticket</th><th class="' + th + ' hidden md:table-cell">Status</th><th class="' + th + ' hidden xl:table-cell">Category</th>' +
+  var jobLine = function (t) { var x = tkTech(t.techId); if (!x) return ''; var st = tkJobState(t); return '<span class="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300">' + icon('wrench', '!w-3.5 !h-3.5 text-orange-500') + esc(x.name.split(' ')[0]) + '</span> · ' + (tkAckLate(t) ? '<span class="text-red-600 dark:text-red-400">no reply</span>' : esc(st.label.toLowerCase())); };
+  var h = '<div class="px-4 py-2 text-[12px] text-slate-500 border-b border-slate-100 dark:border-slate-800">' + rows.length + ' ticket' + (rows.length === 1 ? '' : 's') + '</div>';
+  h += '<div class="md:hidden divide-y divide-slate-100 dark:divide-slate-800">';
+  rows.forEach(function (t) {
+    var who = tkUserName(t.assigneeId);
+    h += '<div onclick="openTicket(\'' + t.id + '\')" class="px-4 py-3 active:bg-slate-50 dark:active:bg-slate-800/60">' +
+      '<div class="flex items-center justify-between gap-2"><span class="flex items-center gap-2">' + tkPriorityIcon(t.priority) + '<span class="font-mono text-[11.5px] text-slate-400">' + esc(t.no) + '</span></span><span class="text-[12.5px] tabular-nums">' + (currentPage === 'tk-closed' ? '' : tkDue(t)) + '</span></div>' +
+      '<div class="text-[14.5px] font-medium leading-snug mt-1">' + esc(t.subject) + '</div>' +
+      '<div class="text-[12.5px] text-slate-500 mt-0.5 truncate">' + esc(t.requester) + (t.site ? ' · ' + esc(t.site) : '') + '</div>' +
+      '<div class="flex flex-wrap items-center gap-2 mt-2">' + tkStatus(t) + '<span class="flex items-center gap-1.5 text-[12px] text-slate-500">' + avatar(who, 20) + esc(who ? who.split(' ')[0] : 'Unassigned') + '</span>' + (t.techId ? '<span class="text-[12px]">' + jobLine(t) + '</span>' : '') + '</div></div>';
+  });
+  h += '</div><div class="hidden md:block overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>' +
+    '<th class="' + th + ' w-8 !pl-4"></th><th class="' + th + '">Ticket</th><th class="' + th + '">Status</th><th class="' + th + ' hidden xl:table-cell">Category</th>' +
     '<th class="' + th + '">Owner</th><th class="' + th + ' text-right">' + (currentPage === 'tk-closed' ? 'Resolved' : 'Due') + '</th><th class="' + th + ' text-right hidden sm:table-cell !pr-4">Updated</th></tr></thead><tbody>';
   rows.forEach(function (t) {
     var who = tkUserName(t.assigneeId);
     h += '<tr onclick="openTicket(\'' + t.id + '\')" class="border-b border-slate-100 dark:border-slate-800/70 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer">' +
       '<td class="pl-4 pr-1 py-2.5 align-top pt-3.5">' + tkPriorityIcon(t.priority) + '</td>' +
       '<td class="px-3 py-2.5 min-w-[220px]"><div class="flex items-baseline gap-2"><span class="font-mono text-[11.5px] text-slate-400 shrink-0">' + esc(t.no) + '</span><span class="font-medium text-slate-900 dark:text-slate-100 truncate max-w-[440px]">' + esc(t.subject) + '</span></div>' +
-      '<div class="text-[12px] text-slate-500 mt-0.5 truncate">' + esc(t.requester) + (t.requesterType === 'customer' ? ' · customer' : '') + ' · ' + tkMsgCount(t) + '<span class="md:hidden"> · ' + (TK_STATUS[t.status] || {}).label + '</span></div></td>' +
-      '<td class="px-3 py-2.5 hidden md:table-cell whitespace-nowrap">' + tkStatus(t) + '</td>' +
+      '<div class="text-[12px] text-slate-500 mt-0.5 truncate">' + esc(t.requester) + (t.requesterType === 'customer' ? ' · customer' : '') + ' · ' + tkMsgCount(t) + (t.techId ? ' · ' + jobLine(t) : '') + '</div></td>' +
+      '<td class="px-3 py-2.5 whitespace-nowrap">' + tkStatus(t) + '</td>' +
       '<td class="px-3 py-2.5 hidden xl:table-cell text-slate-600 dark:text-slate-300 whitespace-nowrap">' + esc(tkCategoryLabel(t.category)) + '</td>' +
       '<td class="px-3 py-2.5"><div class="flex items-center gap-2">' + avatar(who, 24) + '<span class="hidden xl:inline truncate max-w-[130px] text-slate-600 dark:text-slate-300">' + esc(who || 'Unassigned') + '</span></div></td>' +
       '<td class="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">' + tkDue(t) + '</td>' +
@@ -235,26 +262,31 @@ function tkPaintTable() {
 /* ---------- Board ---------- */
 function renderTicketBoard() {
   setTopbarActions(tkNewBtn());
-  var all = tkScoped(), wk = Date.now() - 7 * 864e5;
-  var h = '<div class="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 items-start">';
+  var all = tkScoped().filter(tkPassFilters), wk = Date.now() - 7 * 864e5;
+  var h = '<div class="flex gap-2 overflow-x-auto no-scrollbar mb-3">' + tkSelect('pri', [['all', 'Any priority']].concat(Object.keys(TK_PRIORITY).map(function (k) { return [k, TK_PRIORITY[k].label]; })), 'renderTicketBoard()') +
+    tkSelect('owner', [['all', 'Any owner'], ['none', 'Unassigned']].concat(tkAgents().map(function (u) { return [u.id, u.name]; })), 'renderTicketBoard()') +
+    tkSelect('tech', [['all', 'Any technician'], ['none', 'No technician']].concat(tkDisp().techs.map(function (x) { return [x.id, x.name]; })), 'renderTicketBoard()') +
+    tkSelect('cat', [['all', 'Any category']].concat(TK_CATEGORIES.map(function (c) { return [c.id, c.label]; })), 'renderTicketBoard()') + '</div>';
+  h += '<div class="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 items-start snap-x snap-mandatory md:snap-none">';
   TK_STAGES.forEach(function (st) {
     var col = all.filter(function (t) { return t.status === st && (st !== 'resolved' || new Date(t.resolvedAt || 0).getTime() > wk); });
     col.sort(function (a, b) { return TK_PRIORITY[a.priority].rank - TK_PRIORITY[b.priority].rank || String(a.dueAt).localeCompare(String(b.dueAt)); });
-    h += '<div class="flex-1 min-w-[260px] rounded-lg bg-slate-200/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800" ondragover="event.preventDefault();this.classList.add(\'ring-2\',\'ring-blue-400\')" ondragleave="this.classList.remove(\'ring-2\',\'ring-blue-400\')" ondrop="tkDrop(event,\'' + st + '\')">' +
-      '<div class="flex items-center justify-between px-3 h-11"><div class="flex items-center gap-2 text-[13px] font-semibold">' + statusDot(TK_STATUS[st].color, '') + esc(TK_STATUS[st].label) + '</div><span class="text-[12px] text-slate-500 tabular-nums">' + col.length + '</span></div>' +
+    h += '<div class="flex-1 min-w-[85%] sm:min-w-[260px] snap-start rounded-lg bg-slate-200/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800" ondragover="event.preventDefault();this.classList.add(\'ring-2\',\'ring-blue-400\')" ondragleave="this.classList.remove(\'ring-2\',\'ring-blue-400\')" ondrop="tkDrop(event,\'' + st + '\')">' +
+      '<div class="flex items-center justify-between px-3 h-11"><div class="flex items-center gap-2 text-[13px] font-semibold">' + statusDot(TK_STATUS[st].color, TK_STATUS[st].label) + '</div><span class="text-[12px] text-slate-500 tabular-nums">' + col.length + '</span></div>' +
       '<div class="px-2 pb-2 space-y-2 min-h-[80px]">';
     col.forEach(function (t) {
       var who = tkUserName(t.assigneeId);
       h += '<div draggable="true" ondragstart="event.dataTransfer.setData(\'text/plain\',\'' + t.id + '\')" onclick="openTicket(\'' + t.id + '\')" class="bg-white dark:bg-slate-900 rounded-md border border-slate-200 dark:border-slate-800 p-3 cursor-pointer hover:border-slate-400 dark:hover:border-slate-600">' +
         '<div class="flex items-center justify-between gap-2"><span class="font-mono text-[11px] text-slate-400">' + esc(t.no) + '</span>' + tkPriorityIcon(t.priority) + '</div>' +
         '<div class="text-[13px] font-medium leading-snug mt-1.5 line-clamp-2">' + esc(t.subject) + '</div>' +
+        (t.techId ? '<div class="flex items-center gap-1 text-[11.5px] text-slate-500 mt-1.5">' + icon('wrench', '!w-3.5 !h-3.5 text-orange-500') + esc((tkTech(t.techId) || {}).name || '') + (tkAckLate(t) ? ' · <span class="text-red-600">no reply</span>' : '') + '</div>' : '') +
         '<div class="flex items-center justify-between gap-2 mt-3"><span class="text-[11.5px] text-slate-500 truncate">' + esc(tkCategoryLabel(t.category)) + '</span>' +
         '<div class="flex items-center gap-2 text-[11.5px] tabular-nums shrink-0">' + tkDue(t) + avatar(who, 22) + '</div></div></div>';
     });
     if (!col.length) h += '<div class="text-[12px] text-slate-400 text-center py-6 border border-dashed border-slate-300 dark:border-slate-700 rounded-md">Drop tickets here</div>';
     h += '</div></div>';
   });
-  h += '</div><div class="text-[12px] text-slate-500 mt-2">Drag a card to another column to change its status. Resolved shows the last 7 days.</div>';
+  h += '</div><div class="text-[12px] text-slate-500 mt-2"><span class="hidden md:inline">Drag a card to another column to change its status. </span><span class="md:hidden">Swipe across for the other stages. Open a card to change its status. </span>Resolved shows the last 7 days.</div>';
   document.getElementById('contentInner').innerHTML = h;
 }
 function tkDrop(ev, status) {
@@ -334,11 +366,11 @@ function tkDrawerParts(t) {
     '</div>';
 
   var sel = function (field, opts, value) {
-    return '<select onchange="tkSetField(\'' + t.id + '\',\'' + field + '\',this.value)" class="' + FIELD + ' !h-8 !text-[13px]">' +
+    return '<select onchange="tkSetField(\'' + t.id + '\',\'' + field + '\',this.value)" class="' + FIELD + ' !h-10 sm:!h-8 !text-[13px]">' +
       opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(value || '') === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
   };
   var prop = function (label, control) { return '<div><div class="' + LABEL + '">' + label + '</div>' + control + '</div>'; };
-  var body = '<div class="px-5 py-4 grid grid-cols-2 gap-3 border-b border-slate-200 dark:border-slate-800">' +
+  var body = '<div class="px-5 py-4 grid grid-cols-1 sm:grid-cols-2 gap-3 border-b border-slate-200 dark:border-slate-800">' +
     prop('Status', sel('status', Object.keys(TK_STATUS).map(function (k) { return [k, TK_STATUS[k].label]; }), t.status)) +
     prop('Priority', sel('priority', Object.keys(TK_PRIORITY).map(function (k) { return [k, TK_PRIORITY[k].label]; }), t.priority)) +
     prop('Owner', sel('assigneeId', [['', 'Unassigned']].concat(tkAgents().map(function (u) { return [u.id, u.name]; })), t.assigneeId)) +
@@ -346,8 +378,10 @@ function tkDrawerParts(t) {
     prop('Due', '<input type="date" value="' + (t.dueAt ? isoDay(t.dueAt) : '') + '" onchange="tkSetField(\'' + t.id + '\',\'dueAt\',this.value)" class="' + FIELD + ' !h-8 !text-[13px]">') +
     prop('Requester', '<div class="h-8 flex items-center gap-2 text-[13px]">' + avatar(t.requester, 22) + '<span class="truncate">' + esc(t.requester) + '</span>' + (t.requesterType === 'customer' ? chip('Customer', 'slate') : '') + '</div>') +
     '</div>';
+  body += tkJobSection(t);
   body += '<div class="px-5 py-4 space-y-4">';
   t.thread.forEach(function (m) {
+    if (m.kind === 'sms') { body += tkSmsBubble(m); return; }
     if (m.kind === 'event') {
       body += '<div class="flex items-center gap-2 text-[12px] text-slate-500 pl-1"><span class="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 mx-[9px]"></span><span><span class="font-medium text-slate-700 dark:text-slate-300">' + esc(m.by) + '</span> ' + esc(m.text) + ' · ' + relTime(m.at) + '</span></div>';
       return;
@@ -392,10 +426,17 @@ function tkSetField(id, field, value) {
   }
   if (field === 'priority') text = 'changed priority to ' + TK_PRIORITY[value].label;
   if (field === 'category') text = 'moved this to ' + tkCategoryLabel(value);
+  if (field === 'techId') { value = value || null; text = value ? 'dispatched a job order to ' + tkTech(value).name : 'took the job order off ' + ((tkTech(t.techId) || {}).name || 'the technician'); }
+  if (field === 'site') text = 'set the site to ' + (value || 'none');
+  if (field === 'contact') text = 'set the contact to ' + (value || 'none');
   if (t[field] === value) return;
   t[field] = value; t.updatedAt = at;
   t.thread.push({ id: uid(), kind: 'event', by: me.name, at: at, text: text });
   addLog('UPDATE', 'Ticket', t.id, t.no + ': ' + text);
+  if (field === 'techId') {
+    t.joAckAt = null; t.joSentAt = null;
+    if (value) { var how = tkDispatchJob(t); toast(how === 'sms' ? 'Job order texted to ' + tkTech(value).name + '. It works without mobile data.' : tkTech(value).name + ' was notified in the app.', 'green'); }
+  }
   saveState();
   if (field === 'status' && value === 'resolved') toast(t.no + ' resolved.', 'green');
   tkAfterChange();
@@ -414,14 +455,26 @@ function openNewTicket() {
   var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
     '<div class="sm:col-span-2"><label class="' + LABEL + '">Subject</label><input id="tkNewSubject" class="' + FIELD + '" placeholder="What needs doing?"></div>' +
     '<div class="sm:col-span-2"><label class="' + LABEL + '">Details</label><textarea id="tkNewDesc" rows="4" class="' + FIELD_AREA + '" placeholder="Steps, location, account number…"></textarea></div>' +
-    '<div><label class="' + LABEL + '">Requester</label><input id="tkNewReq" list="tkPeople" class="' + FIELD + '" placeholder="Name"><datalist id="tkPeople">' + people.map(function (p) { return '<option value="' + esc(p) + '">'; }).join('') + '</datalist></div>' +
+    '<div><label class="' + LABEL + '">Requester</label><input id="tkNewReq" list="tkPeople" onchange="tkPrefillSite(this.value)" class="' + FIELD + '" placeholder="Name"><datalist id="tkPeople">' + people.map(function (p) { return '<option value="' + esc(p) + '">'; }).join('') + '</datalist></div>' +
     '<div><label class="' + LABEL + '">Category</label><select id="tkNewCat" class="' + FIELD + '">' + TK_CATEGORIES.map(function (c) { return '<option value="' + c.id + '">' + esc(c.label) + '</option>'; }).join('') + '</select></div>' +
     '<div><label class="' + LABEL + '">Priority</label><select id="tkNewPri" onchange="document.getElementById(\'tkNewDue\').value=isoDay(Date.now()+TK_PRIORITY[this.value].hours*36e5)" class="' + FIELD + '">' +
     Object.keys(TK_PRIORITY).map(function (k) { return '<option value="' + k + '"' + (k === 'normal' ? ' selected' : '') + '>' + TK_PRIORITY[k].label + ' (due in ' + (TK_PRIORITY[k].hours < 24 ? TK_PRIORITY[k].hours + ' h' : TK_PRIORITY[k].hours / 24 + ' d') + ')</option>'; }).join('') + '</select></div>' +
     '<div><label class="' + LABEL + '">Due</label><input id="tkNewDue" type="date" value="' + dueDefault + '" class="' + FIELD + '"></div>' +
-    '<div class="sm:col-span-2"><label class="' + LABEL + '">Owner</label><select id="tkNewOwner" class="' + FIELD + '"><option value="">Unassigned</option>' + tkAgents().map(function (u) { return '<option value="' + u.id + '"' + (u.id === (currentUser() || {}).id ? ' selected' : '') + '>' + esc(u.name) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label class="' + LABEL + '">Owner</label><select id="tkNewOwner" class="' + FIELD + '"><option value="">Unassigned</option>' + tkAgents().map(function (u) { return '<option value="' + u.id + '"' + (u.id === (currentUser() || {}).id ? ' selected' : '') + '>' + esc(u.name) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label class="' + LABEL + '">Field technician</label><select id="tkNewTech" class="' + FIELD + '"><option value="">Not a field job</option>' + tkDisp().techs.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + ' · ' + esc(x.area) + (tkTechOnline(x) ? '' : ' · offline') + '</option>'; }).join('') + '</select></div>' +
+    '<div><label class="' + LABEL + '">Site address</label><input id="tkNewSite" class="' + FIELD + '" placeholder="Street, barangay, landmark"></div>' +
+    '<div><label class="' + LABEL + '">Contact on site</label><input id="tkNewContact" class="' + FIELD + '" placeholder="Name · mobile number"></div>' +
+    '<div class="sm:col-span-2 text-[12px] text-slate-500">' + icon('sms', '!w-3.5 !h-3.5 inline -mt-0.5') + ' Picking a technician texts them the job order. Plain SMS, so it reaches them without mobile data.</div>' +
     '</div>';
-  openDialog('New ticket', body, dialogButtons('Create ticket', 'saveNewTicket()'));
+  openDialog('New ticket', body, dialogButtons('Create ticket', 'saveNewTicket()'), true);
+}
+/* A subscriber as requester: fill in where to go and who to call */
+function tkPrefillSite(name) {
+  var s = state.isp && (state.isp.subscribers || []).filter(function (x) { return x.name === name; })[0]; if (!s) return;
+  var site = document.getElementById('tkNewSite'), c = document.getElementById('tkNewContact');
+  if (site && !site.value) site.value = s.address + (typeof ispAreaName === 'function' ? ', ' + ispAreaName(s) : '');
+  if (c && !c.value) c.value = s.name + ' · ' + s.phone;
+  var cat = document.getElementById('tkNewCat'); if (cat && cat.value === 'it') cat.value = 'customer';
 }
 function saveNewTicket() {
   var subject = val('tkNewSubject');
@@ -438,11 +491,14 @@ function saveNewTicket() {
     thread: [{ id: uid(), kind: 'comment', by: req, at: at, text: val('tkNewDesc') || subject }]
   };
   if (owner) t.thread.push({ id: uid(), kind: 'event', by: me.name, at: at, text: 'assigned this to ' + tkUserName(owner) });
+  t.site = val('tkNewSite'); t.contact = val('tkNewContact');
+  var techId = val('tkNewTech') || null, how = null;
+  if (techId) { t.techId = techId; t.thread.push({ id: uid(), kind: 'event', by: me.name, at: at, text: 'dispatched a job order to ' + tkTech(techId).name }); how = tkDispatchJob(t); }
   state.tickets.unshift(t);
   addLog('CREATE', 'Ticket', t.id, 'Created ' + t.no + ': ' + subject);
   saveState();
   closeDialog();
-  toast(t.no + ' created.', 'green');
+  toast(t.no + ' created' + (how === 'sms' ? ', job order texted to ' + tkTech(t.techId).name : '') + '.', 'green');
   refreshTicketBadges();
   if (systemOf(currentPage) === 'tickets') renderTickets(); else goto('tk-inbox');
 }
@@ -455,6 +511,7 @@ function refreshTicketBadges() {
   setBadge('tkBadgeMine', open.filter(function (t) { return t.assigneeId === me; }).length);
   setBadge('tkBadgeUnassigned', open.filter(function (t) { return !t.assigneeId; }).length);
   setBadge('tkBadgeOverdue', open.filter(tkIsOverdue).length);
+  if (state.tkDispatch) setBadge('tkBadgeDispatch', open.filter(tkAckLate).length);
   var dot = document.getElementById('railDot-tickets');
   if (dot) dot.classList.toggle('hidden', !open.some(function (t) { return !t.assigneeId || tkIsOverdue(t); }));
 }

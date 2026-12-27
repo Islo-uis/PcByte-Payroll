@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="theme.js?v=16"></script>
-<link rel="stylesheet" href="theme.css?v=16">
+<script src="theme.js?v=18"></script>
+<link rel="stylesheet" href="theme.css?v=18">
 <style>
   .table-scroll { -webkit-overflow-scrolling: touch; }
 </style>
@@ -50,7 +50,7 @@
 
     <div class="flex items-center gap-1 ml-auto shrink-0">
       <a id="myPortalLink" href="employee.html" class="topnav-btn hidden !w-auto px-2.5 gap-2 text-[13px]" title="My timesheet &amp; pay"><span data-ico="clock"></span><span class="hidden xl:inline">My timesheet</span></a>
-      <button onclick="toggleTheme()" class="topnav-btn" title="Switch theme" aria-label="Switch theme"><span id="themeIcon"></span><span id="themeLabel" class="sr-only">Dark mode</span></button>
+      <button onclick="toggleTheme()" class="topnav-btn hidden sm:inline-flex" title="Switch theme" aria-label="Switch theme"><span id="themeIcon"></span><span id="themeLabel" class="sr-only">Dark mode</span></button>
       <div class="relative">
         <button onclick="toggleUserMenu()" class="topnav-btn !w-auto pl-1 pr-2 gap-2" aria-label="Account">
           <span id="userAvatar" class="w-7 h-7 rounded-full bg-blue-500 text-white grid place-items-center text-[11px] font-semibold shrink-0">?</span>
@@ -65,8 +65,10 @@
             <div id="userMenuName" class="text-[14px] font-medium">User</div>
             <div id="userMenuRole" class="text-[12px] text-slate-500">Role</div>
           </div>
-          <a href="login.html" class="w-full flex items-center gap-2.5 px-4 py-2 text-[13px] hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="home"></span>All my apps</a>
-          <button onclick="doLogout()" class="w-full flex items-center gap-2.5 text-left px-4 py-2 text-[13px] text-red-600 hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="logout"></span>Sign out</button>
+          <a href="employee.html" class="sm:hidden w-full flex items-center gap-2.5 px-4 py-3 text-[14px] hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="clock"></span>My timesheet &amp; pay</a>
+          <button onclick="toggleTheme()" class="sm:hidden w-full flex items-center gap-2.5 text-left px-4 py-3 text-[14px] hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="moon"></span>Switch light / dark</button>
+          <a href="login.html" class="w-full flex items-center gap-2.5 px-4 py-3 sm:py-2 text-[14px] sm:text-[13px] hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="home"></span>All my apps</a>
+          <button onclick="doLogout()" class="w-full flex items-center gap-2.5 text-left px-4 py-3 sm:py-2 text-[14px] sm:text-[13px] text-red-600 hover:bg-slate-50 dark:hover:bg-slate-800"><span data-ico="logout"></span>Sign out</button>
         </div>
       </div>
     </div>
@@ -111,6 +113,7 @@
           <a data-page="tk-closed" onclick="goto('tk-closed')" class="nav-item"><span data-ico="archive"></span><span class="truncate">Resolved</span></a>
           <div class="nav-label">Workspace</div>
           <a data-page="tk-board" onclick="goto('tk-board')" class="nav-item"><span data-ico="board"></span><span class="truncate">Board</span></a>
+          <a data-page="tk-dispatch" onclick="goto('tk-dispatch')" class="nav-item"><span data-ico="wrench"></span><span class="truncate">Field dispatch</span><span id="tkBadgeDispatch" class="nav-count urgent hidden">0</span></a>
           <a data-page="tk-insights" onclick="goto('tk-insights')" class="nav-item"><span data-ico="chart"></span><span class="truncate">Insights</span></a>
         </div>
 
@@ -119,6 +122,7 @@
           <div class="nav-label">Overview</div>
           <a data-page="isp-overview" onclick="goto('isp-overview')" class="nav-item"><span data-ico="home"></span><span class="truncate">Overview</span></a>
           <div class="nav-label">Accounts</div>
+          <a data-page="isp-areas" onclick="goto('isp-areas')" class="nav-item"><span data-ico="pin"></span><span class="truncate">Areas</span></a>
           <a data-page="isp-subscribers" onclick="goto('isp-subscribers')" class="nav-item"><span data-ico="people"></span><span class="truncate">Subscribers</span><span id="ispBadgeOverdue" class="nav-count urgent hidden">0</span></a>
           <a data-page="isp-plans" onclick="goto('isp-plans')" class="nav-item"><span data-ico="layers"></span><span class="truncate">Plans</span></a>
           <a data-page="isp-billing" onclick="goto('isp-billing')" class="nav-item"><span data-ico="receipt"></span><span class="truncate">Billing</span><span id="ispBadgeUnpaid" class="nav-count hidden">0</span></a>
@@ -153,9 +157,11 @@
           <div id="topbarActions" class="flex items-center gap-2"></div>
         </div>
       </div>
-      <main id="content" class="flex-1 overflow-y-auto px-4 md:px-8 py-5 md:py-6">
+      <main id="content" class="flex-1 overflow-y-auto px-3 sm:px-4 md:px-8 py-4 md:py-6">
         <div id="contentInner" class="w-full max-w-app mx-auto"></div>
       </main>
+      <!-- Phone tab bar: the current system's main pages -->
+      <nav id="bottomNav" class="bottom-nav md:hidden" aria-label="Main"></nav>
     </div>
   </div>
 </div>
@@ -469,15 +475,17 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="alerts.js?v=16"></script>
-<script src="auth.js?v=16"></script>
-<script src="payroll-core.js?v=16"></script>
-<script src="admin-disputes.js?v=16"></script>
-<script src="dashboard.js?v=16"></script>
-<script src="systems-ui.js?v=16"></script>
-<script src="tickets.js?v=16"></script>
-<script src="isp.js?v=16"></script>
-<script src="app.js?v=16"></script>
+<script src="alerts.js?v=18"></script>
+<script src="auth.js?v=18"></script>
+<script src="payroll-core.js?v=18"></script>
+<script src="admin-disputes.js?v=18"></script>
+<script src="dashboard.js?v=18"></script>
+<script src="systems-ui.js?v=18"></script>
+<script src="tickets.js?v=18"></script>
+<script src="dispatch.js?v=18"></script>
+<script src="isp.js?v=18"></script>
+<script src="isp-soa.js?v=18"></script>
+<script src="app.js?v=18"></script>
 
 </body>
 </html>

@@ -29,11 +29,11 @@
   function baseConfig() {
     var dark = themeIsDark();
     return {
-      background: dark ? '#213343' : '#ffffff',
+      background: dark ? '#1a2b47' : '#ffffff',
       color: dark ? '#eaf0f6' : '#33475b',
-      confirmButtonColor: '#1a78dc',
+      confirmButtonColor: '#0b54c4',
       cancelButtonColor: 'transparent',
-      cancelButtonTextColor: dark ? '#84bdfb' : '#1a78dc',
+      cancelButtonTextColor: dark ? '#9dbdf5' : '#0b54c4',
       customClass: {
         popup: 'rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl',
         title: 'text-lg font-semibold',
@@ -71,7 +71,7 @@
       showConfirmButton: false,
       timer: 2800,
       timerProgressBar: true,
-      background: dark ? '#213343' : '#ffffff',
+      background: dark ? '#1a2b47' : '#ffffff',
       color: dark ? '#eaf0f6' : '#33475b',
       customClass: { popup: 'pt-toast pt-toast-' + icon },
       didOpen: function (el) {
@@ -94,7 +94,7 @@
       cancelButtonText: opts.cancelText || 'Cancel',
       reverseButtons: true,
       focusCancel: opts.focusCancel !== false,
-      confirmButtonColor: opts.danger ? '#d94c53' : '#1a78dc'
+      confirmButtonColor: opts.danger ? '#d94c53' : '#0b54c4'
     })).then(function (r) {
       return !!r.isConfirmed;
     });

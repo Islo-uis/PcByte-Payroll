@@ -5,8 +5,8 @@
    Byte Plus by PcByte. Layout follows a CRM workspace: navy chrome
    (top bar and side nav), a light blue-grey canvas, white cards with
    blue-grey hairlines and uppercase table headers. Colour comes from
-   the PcByte logo: brand blue for actions and links, orange as the
-   accent. Lexend Deca for text. Flat line icons inline with text.
+   the PcByte gear logo: royal blue #0b54c4 for actions and links,
+   orange #fc6609 as the accent, gear navy #1a2b47 for the chrome. Lexend Deca for text. Flat line icons inline with text.
 
    Existing markup uses Tailwind's palette names (blue-600, slate-200,
    …). They are remapped here so the whole app changes in one place:
@@ -17,17 +17,17 @@
 (function () {
   var grey = {
     50: '#f5f8fa', 100: '#eaf0f6', 200: '#dfe3eb', 300: '#cbd6e2', 400: '#7c98b6',
-    500: '#516f90', 600: '#425b76', 700: '#33475b', 800: '#2d3e50', 900: '#213343', 950: '#17222e'
+    500: '#516f90', 600: '#425b76', 700: '#33475b', 800: '#2a3b52', 900: '#1a2b47', 950: '#111d31'
   };
-  // Byte Plus brand blue, sampled from the PcByte logo ("BYTE").
+  // Byte Plus brand blue, sampled from the PcByte gear logo.
   var brand = {
-    50: '#eef6ff', 100: '#d9ebff', 200: '#b5d8ff', 300: '#84bdfb', 400: '#4ea0f5', 500: '#2b8cef',
-    600: '#1a78dc', 700: '#1563b8', 800: '#164f8f', 900: '#163f6f', 950: '#0f2747'
+    50: '#eef4fd', 100: '#d8e6fb', 200: '#b3cdf6', 300: '#7fa9ee', 400: '#4a84e3', 500: '#1f66d6',
+    600: '#0b54c4', 700: '#0944a0', 800: '#0b3a82', 900: '#0e3166', 950: '#0b1f40'
   };
-  // Accent orange, from the logo's swoosh.
+  // Accent orange, from the logo's circuit traces and swoosh.
   var orange = {
-    50: '#fff6ec', 100: '#ffe9cf', 200: '#fed09d', 300: '#fcb062', 400: '#f8962f', 500: '#f08a1c',
-    600: '#dc7410', 700: '#b65a0e', 800: '#8f4612', 900: '#733a12', 950: '#3e1c06'
+    50: '#fff4ec', 100: '#ffe4d0', 200: '#ffc59f', 300: '#ffa063', 400: '#fd8034', 500: '#fc6609',
+    600: '#e05400', 700: '#b84402', 800: '#92380a', 900: '#76300c', 950: '#401604'
   };
   var teal = {
     50: '#e5f5f8', 100: '#c7eaf0', 200: '#9bd8e3', 300: '#6cc5d4', 400: '#3ab2c5', 500: '#00a4bd',
@@ -125,7 +125,17 @@ var ICONS = {
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
   router: '<rect x="3.5" y="12.5" width="17" height="6" rx="2"/><path d="M7.5 15.5h.01M11 15.5h.01M15.5 12.5 18 6M8.5 12.5 6 6"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>',
-  dots: '<circle cx="12" cy="5.5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18.5" r="1"/>'
+  dots: '<circle cx="12" cy="5.5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18.5" r="1"/>',
+  pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
+  printer: '<path d="M7 8V4h10v4"/><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M7 13h10v7H7z"/>',
+  wrench: '<path d="M14.5 6.5a4 4 0 0 0 5 5l-8.5 8.5a2.1 2.1 0 0 1-3-3l8.5-8.5a4 4 0 0 0-2-2Z" transform="translate(-1 -1)"/>',
+  sort: '<path d="M7 5v14M4 16l3 3 3-3M17 19V5M14 8l3-3 3 3"/>',
+  filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  shield: '<path d="M12 3.5 5 6v5.5c0 4.3 3 7.6 7 9 4-1.4 7-4.7 7-9V6l-7-2.5Z"/><path d="m9 12 2 2 4-4"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  signal: '<path d="M5 19v-3M9.5 19v-6M14 19v-9M18.5 19V5"/>'
 };
 function icon(name, cls) {
   return '<svg class="ico ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';

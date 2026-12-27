@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="theme.js?v=16"></script>
-<link rel="stylesheet" href="theme.css?v=16">
+<script src="theme.js?v=18"></script>
+<link rel="stylesheet" href="theme.css?v=18">
 </head>
 <body class="bg-[var(--canvas)] text-slate-900 dark:text-slate-100">
 <div class="min-h-screen flex">
@@ -21,7 +21,8 @@
       <span class="leading-none"><span class="brand-name">Byte<span>Plus</span></span><span class="brand-by">by PcByte Computers Corp.</span></span>
     </div>
     <div>
-      <div class="bg-white rounded-2xl p-6 w-[300px] shadow-2xl shadow-black/30"><img src="assets/pcbyte-logo.png" alt="PcByte Computers Corp. We make it happen" class="w-full"></div>
+      <div class="flex items-center gap-5"><div class="bg-white rounded-2xl p-4 w-[132px] h-[132px] shadow-2xl shadow-black/30 grid place-items-center"><img src="assets/pcbyte-logo.png" alt="PcByte Computers Corp." class="w-full"></div>
+        <div><div class="text-[22px] font-semibold tracking-[.08em]">PCBYTE</div><div class="text-[12px] tracking-[.22em] text-[#c6d4e3]">COMPUTERS CORP.</div><div class="mt-2 text-[12px] tracking-[.12em] text-[#ffa063]">WE MAKE IT HAPPEN</div></div></div>
       <h2 class="mt-10 text-[34px] leading-[1.15] font-medium tracking-tight max-w-[440px]">Payroll, help desk and internet billing in one place.</h2>
       <ul class="mt-7 space-y-3 text-[14.5px] text-[#c6d4e3]">
         <li class="flex items-center gap-3"><span class="sys-tile payroll !w-7 !h-7"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg></span>Timesheets, payslips and pay disputes</li>
@@ -34,7 +35,7 @@
 
   <main class="flex-1 flex flex-col items-center justify-center px-5 py-10">
     <div class="lg:hidden flex flex-col items-center mb-7">
-      <img src="assets/pcbyte-logo.png" alt="PcByte Computers Corp." class="w-40">
+      <img src="assets/pcbyte-logo.png" alt="PcByte Computers Corp." class="w-20 h-20">
       <div class="brand-name !text-slate-900 dark:!text-white !text-[20px] mt-1">Byte<span>Plus</span></div>
     </div>
     <!-- Sign in -->
@@ -79,10 +80,35 @@
             <tr><td class="py-1 font-mono text-slate-900 dark:text-slate-100">EMP-0003</td><td>Employee: Internet</td></tr>
           </table>
           <div class="mt-2">PIN for all three: <span class="font-mono text-slate-900 dark:text-slate-100">1234</span>. Setup admin username: <span class="font-mono text-slate-900 dark:text-slate-100">admin</span> / <span class="font-mono text-slate-900 dark:text-slate-100">admin123</span>.</div>
-          <button type="button" onclick="resetDemoData()" class="mt-3 text-red-700 dark:text-red-400 hover:underline underline-offset-4">Reset demo data</button>
+          <button type="button" onclick="showPasswordChange(null, true)" class="mt-3 block text-blue-600 dark:text-blue-400 hover:underline underline-offset-4">Preview: first sign-in password change</button>
+          <button type="button" onclick="resetDemoData()" class="mt-2 text-red-700 dark:text-red-400 hover:underline underline-offset-4">Reset demo data</button>
         </details>
       </div>
       <p class="text-center text-[12px] text-slate-500 mt-5">Client-side demo. Don&rsquo;t use with real payroll data.</p>
+    </div>
+
+    <!-- First sign-in: set your own password (switched off in the demo; see password-policy.js) -->
+    <div id="pwChangeView" class="hidden w-full max-w-[440px]">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-md p-6 sm:p-8">
+        <div id="pwPreviewNote" class="hidden mb-4 text-[12.5px] rounded border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 px-3 py-2">Preview. In the demo this step is off and nothing is saved.</div>
+        <div class="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-600 grid place-items-center mb-3"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></div>
+        <h1 class="text-[22px] font-medium leading-tight text-slate-900 dark:text-white">Set your own password</h1>
+        <p class="text-slate-500 mt-1.5 text-[13.5px]">You signed in with a default password. Choose a new one before you continue. <span id="pwWho" class="block mt-1 font-mono text-[12.5px] text-slate-700 dark:text-slate-300"></span></p>
+        <form class="mt-5 space-y-4" onsubmit="event.preventDefault(); pwSave();">
+          <div>
+            <div class="flex items-center justify-between mb-1.5"><label for="pwNew" class="text-[13px] font-medium">New password</label><button type="button" onclick="pwToggleShow(this)" class="text-[12.5px] font-medium text-blue-600 dark:text-blue-400">Show</button></div>
+            <input id="pwNew" type="password" autocomplete="new-password" oninput="pwCheck()" class="w-full h-11 px-3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+            <div class="flex items-center gap-2 mt-2"><div id="pwMeter" class="flex-1 grid grid-cols-4 gap-1"><span class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700"></span><span class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700"></span><span class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700"></span><span class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700"></span></div><span id="pwMeterLabel" class="text-[12px] text-slate-500 w-20 text-right"></span></div>
+          </div>
+          <div>
+            <label for="pwConfirm" class="block text-[13px] font-medium mb-1.5">Type it again</label>
+            <input id="pwConfirm" type="password" autocomplete="new-password" oninput="pwCheck()" class="w-full h-11 px-3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+          </div>
+          <ul id="pwRules" class="space-y-1.5 text-[12.5px]"></ul>
+          <button id="pwSave" type="submit" disabled class="w-full h-11 rounded bg-blue-600 hover:bg-blue-700 text-white font-medium disabled:opacity-50 disabled:cursor-not-allowed">Save and continue</button>
+          <button type="button" onclick="pwCancel()" class="w-full h-10 rounded text-[13px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel and sign out</button>
+        </form>
+      </div>
     </div>
 
     <!-- Launcher: what this person can open -->
@@ -100,8 +126,9 @@
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="alerts.js?v=16"></script>
-<script src="auth.js?v=16"></script>
-<script src="login.js?v=16"></script>
+<script src="alerts.js?v=18"></script>
+<script src="auth.js?v=18"></script>
+<script src="password-policy.js?v=18"></script>
+<script src="login.js?v=18"></script>
 </body>
 </html>
