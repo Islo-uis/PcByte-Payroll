@@ -19,7 +19,7 @@ var TK_REPLY = {
 var tkDispFilter = { tech: 'all', state: 'open', log: 'all' };
 
 function tkDisp() { tkEnsureDispatch(); return state.tkDispatch; }
-function tkTech(id) { var a = (state.tkDispatch || { techs: [] }).techs; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
+function tkTech(id) { var a = tkDisp().techs; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
 function tkTechOnline(x) { return !!(x && x.lastSeenAt && Date.now() - new Date(x.lastSeenAt).getTime() < tkDisp().settings.onlineMin * 6e4); }
 function tkTechPresence(x) {
   return tkTechOnline(x) ? statusDot('emerald', 'Online in app') : statusDot('slate', 'Offline · seen ' + (x.lastSeenAt ? relTime(x.lastSeenAt) : 'never'));
@@ -149,6 +149,7 @@ function tkTechReply(ticketId, code) {
   t.updatedAt = at;
   if (!t.firstResponseAt) t.firstResponseAt = at;
   addLog('UPDATE', 'Ticket', t.id, t.no + ': ' + tech.name + ' replied ' + code + ' by SMS');
+  if (typeof ispOnJobUpdate === 'function') ispOnJobUpdate(t, code);
   saveState(); tkAfterChange();
   toast(tech.name + ' replied “' + code + ' ' + tkJoNum(t) + '” by text.', 'green');
 }
@@ -166,6 +167,9 @@ function tkJobSection(t) {
     return '<div><div class="' + LABEL + '">' + label + '</div><input ' + (type ? 'type="' + type + '" ' : '') + 'value="' + esc(t[key] || '') + '" placeholder="' + ph + '" onchange="tkSetField(\'' + t.id + '\',\'' + key + '\',this.value)" class="' + FIELD + ' !h-10 sm:!h-8 !text-[13px]"></div>';
   };
   var h = '<div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800">' +
+    (t.trackToken ? '<div class="mb-3 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 px-3 py-2.5 text-[12.5px]"><div class="flex flex-wrap items-center gap-x-2 gap-y-1">' + icon(t.source === 'messenger' ? 'chat' : 'user', 'text-blue-600') + '<span class="font-medium">' + (t.source === 'messenger' ? 'From Messenger' : 'Customer repair') + '</span><span class="text-slate-500">· customer gets texts at each step</span></div>' +
+      '<div class="flex flex-wrap gap-2 mt-2"><a href="track.html?t=' + encodeURIComponent(t.trackToken) + '" target="_blank" rel="noopener" class="' + UI.btn + ' ' + UI.ghost + ' !h-9 sm:!h-7 bg-white dark:bg-slate-900">' + icon('external') + 'Tracking page</a>' +
+      (t.convoId ? '<button onclick="ispChatOpenId=\'' + t.convoId + '\';switchToChat()" class="' + UI.btn + ' ' + UI.ghost + ' !h-9 sm:!h-7 bg-white dark:bg-slate-900">' + icon('chat') + 'Open chat</button>' : '') + '</div></div>' : '') +
     '<div class="flex items-center justify-between gap-2 mb-3"><div class="flex items-center gap-2 text-[13px] font-semibold">' + icon('wrench', 'text-orange-500') + 'Job order</div>' + (st ? statusDot(st.color, st.label) : '<span class="text-[12px] text-slate-400">No technician yet</span>') + '</div>' +
     '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
     '<div class="sm:col-span-2"><div class="' + LABEL + '">Field technician</div><select onchange="tkSetField(\'' + t.id + '\',\'techId\',this.value)" class="' + FIELD + ' !h-10 sm:!h-8 !text-[13px]"><option value="">Not dispatched</option>' +

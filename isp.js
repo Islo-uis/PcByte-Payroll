@@ -266,6 +266,8 @@ function renderIsp() {
   if (p === 'isp-templates') return ispRenderTemplates();
   if (p === 'isp-outbox') return ispRenderOutbox();
   if (p === 'isp-areas') return ispRenderAreas();
+  if (p === 'isp-chat') return ispRenderChat();
+  if (p === 'isp-map') return ispRenderMap();
   ispRenderOverview();
 }
 function ispAddBtn() { return '<button onclick="ispOpenNewSub()" class="' + UI.btn + ' ' + UI.primary + ' !h-8 !px-3">' + icon('plus') + 'Add subscriber</button>'; }
@@ -284,7 +286,7 @@ function ispRenderOverview() {
   var overdue = subs.filter(function (s) { return ispStatusOf(s) === 'overdue' || (ispStatusOf(s) === 'suspended' && ispBalance(s)); });
   var overdueAmt = overdue.reduce(function (a, s) { return a + ispBalance(s); }, 0);
   var msgs = ispD().outbox.filter(function (m) { return ids[m.subId] && m.at.slice(0, 10) >= ispAdd(t, -30); });
-  var h = metricStrip([
+  var h = (typeof ispOutageBanner === 'function' ? ispOutageBanner() : '') + metricStrip([
     { label: 'Active subscribers', value: live.length, note: subs.filter(function (s) { return s.status === 'installing'; }).length + ' installing · ' + subs.filter(function (s) { return s.status === 'suspended'; }).length + ' suspended', hero: true },
     { label: 'Monthly recurring', value: ispPeso(mrr), note: 'From active plans' },
     { label: 'Collected this month', value: ispPeso(collected), note: billedAmt ? Math.round(collected / billedAmt * 100) + '% of ' + ispPeso(billedAmt) + ' billed' : 'Nothing billed yet' },
@@ -1058,7 +1060,11 @@ function refreshIspBadges() {
   setBadge('ispBadgeOverdue', overdue);
   var ids = {}; subs.forEach(function (s) { ids[s.id] = 1; });
   setBadge('ispBadgeUnpaid', ispD().invoices.filter(function (v) { return ids[v.subId] && v.status !== 'paid'; }).length);
-  var dot = document.getElementById('railDot-isp'); if (dot) dot.classList.toggle('hidden', !overdue);
+  var out = 0, need = 0;
+  if (typeof ispSup === 'function') { out = ispSup().outages.filter(function (o) { return o.status !== 'restored'; }).length; need = ispSup().convos.filter(ispChatNeeds).length; }
+  setBadge('ispBadgeOutage', out); setBadge('ispBadgeChat', need);
+  var dot = document.getElementById('railDot-isp'); if (dot) dot.classList.toggle('hidden', !overdue && !out && !need);
+  if (typeof renderBottomNav === 'function') renderBottomNav();
 }
 function ispPaletteItems() {
   var out = [{ icon: '+', label: 'Add subscriber', sub: 'Internet', run: ispOpenNewSub }];

@@ -56,7 +56,9 @@ var PAGE_TITLES = {
   'isp-templates': ['Templates', 'SMS and email wording'],
   'isp-outbox': ['Outbox', 'Every message sent or queued'],
   'isp-areas': ['Areas', 'Subscribers and collections by service area'],
-  'tk-dispatch': ['Field dispatch', 'Job orders texted to technicians']
+  'tk-dispatch': ['Field dispatch', 'Job orders texted to technicians'],
+  'isp-chat': ['Messenger', 'Customer chats answered by the assistant'],
+  'isp-map': ['Outage map', 'Where fault reports are rising']
 };
 
 /* Three separate systems in one site. Each has its own nav and home page;
@@ -94,7 +96,7 @@ function applySystemChrome(sys) {
 var BOTTOM_NAV = {
   payroll: [['dashboard', 'home', 'Home'], ['attendance', 'clock', 'Timesheets'], ['disputes', 'chat', 'Disputes', 'disputeBadge'], ['employees', 'people', 'People']],
   tickets: [['tk-inbox', 'inbox', 'Open', 'tkBadgeOpen'], ['tk-mine', 'user', 'Mine', 'tkBadgeMine'], ['tk-dispatch', 'wrench', 'Dispatch', 'tkBadgeDispatch'], ['tk-board', 'board', 'Board']],
-  isp: [['isp-overview', 'home', 'Overview'], ['isp-subscribers', 'people', 'Subscribers', 'ispBadgeOverdue'], ['isp-billing', 'receipt', 'Billing', 'ispBadgeUnpaid'], ['isp-areas', 'pin', 'Areas']]
+  isp: [['isp-overview', 'home', 'Overview'], ['isp-subscribers', 'people', 'Subscribers', 'ispBadgeOverdue'], ['isp-chat', 'chat', 'Messenger', 'ispBadgeChat'], ['isp-map', 'map', 'Map', 'ispBadgeOutage']]
 };
 function renderBottomNav() {
   var el = document.getElementById('bottomNav'); if (!el || !currentSystem) return;
