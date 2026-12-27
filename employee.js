@@ -45,7 +45,7 @@ function empLog(action, entityType, entityId, description, metadata) {
    SHELL
    ================================================================= */
 function applyBranding() {
-  var c = state.settings.company || 'PayTrack CRM';
+  var c = state.settings.company || 'PcByte';
   document.querySelectorAll('[data-company]').forEach(function (el) { el.textContent = c; });
   document.querySelectorAll('[data-cur]').forEach(function (el) { el.textContent = '(' + cur$() + ')'; });
 }
@@ -72,11 +72,11 @@ function switchTab(tab) {
   if (history.replaceState) history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('.ptab').forEach(function (b) {
     var on = b.getAttribute('data-tab') === tab;
-    b.classList.toggle('border-white', on);
+    b.classList.toggle('border-orange-500', on);
     b.classList.toggle('text-white', on);
     b.classList.toggle('font-medium', on);
     b.classList.toggle('border-transparent', !on);
-    b.classList.toggle('text-[#a1a1ab]', !on);
+    b.classList.toggle('text-[#c6d4e3]', !on);
     b.classList.toggle('hover:text-white', !on);
   });
   document.querySelectorAll('.btab').forEach(function (b) {

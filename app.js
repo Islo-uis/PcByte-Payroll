@@ -58,11 +58,11 @@ var PAGE_TITLES = {
 };
 
 /* Three separate systems in one site. Each has its own nav and home page;
-   the rail on the far left switches between them. */
+   the app switcher in the top bar moves between them. */
 var SYSTEMS = {
-  payroll: { name: 'PayTrack', sub: 'Payroll', home: 'dashboard', icon: 'cash' },
-  tickets: { name: 'Tickets', sub: 'Ticketing', home: 'tk-inbox', icon: 'ticket' },
-  isp: { name: 'Internet', sub: 'Subscriptions', home: 'isp-overview', icon: 'wifi' }
+  payroll: { name: 'Payroll', sub: 'Timesheets & pay', home: 'dashboard', icon: 'cash' },
+  tickets: { name: 'Tickets', sub: 'Help desk', home: 'tk-inbox', icon: 'ticket' },
+  isp: { name: 'Internet', sub: 'Subscriptions & billing', home: 'isp-overview', icon: 'wifi' }
 };
 var currentSystem = null, lastPageBySystem = {};
 function systemOf(page) {
@@ -83,10 +83,10 @@ function applySystemChrome(sys) {
   tile.className = 'sys-tile ' + sys; tile.innerHTML = icon(s.icon);
   document.getElementById('sysName').textContent = s.name;
   document.getElementById('sysSub').textContent = s.sub;
-  // The pay period only means something in PayTrack
+  // The pay period only means something in Payroll
   var pw = document.getElementById('periodWrap');
   if (pw) { pw.classList.toggle('hidden', sys !== 'payroll'); pw.classList.toggle('flex', sys === 'payroll'); }
-  document.title = s.name + ' · ' + (state.settings.company || 'PcByte');
+  document.title = s.name + ' · Byte Plus';
 }
 /* Things waiting in each system, for the switcher */
 function systemAttention(sys) {
@@ -100,17 +100,17 @@ function systemAttention(sys) {
 }
 function renderSysMenu() {
   var m = document.getElementById('sysMenu'), u = currentUser();
-  var h = '<div class="px-3 pt-1 pb-1.5 text-[11.5px] font-medium text-slate-400">Switch to</div>';
+  var h = '<div class="px-4 pt-1.5 pb-2 text-[10.5px] font-semibold uppercase tracking-[.08em] text-slate-400">Byte Plus apps</div>';
   userSystems(u).forEach(function (k) {
     var s = SYSTEMS[k], n = systemAttention(k), on = k === currentSystem;
-    h += '<button role="menuitem" onclick="switchSystem(\'' + k + '\')" class="w-full flex items-center gap-2.5 px-2.5 mx-0 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 ' + (on ? 'bg-slate-50 dark:bg-slate-800' : '') + '">' +
+    h += '<button role="menuitem" onclick="switchSystem(\'' + k + '\')" class="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800 ' + (on ? 'bg-slate-50 dark:bg-slate-800' : '') + '">' +
       '<span class="sys-tile ' + k + '">' + icon(s.icon) + '</span><span class="flex-1 min-w-0 leading-tight"><span class="block text-[13.5px] font-medium">' + s.name + '</span><span class="block text-[12px] text-slate-500 truncate">' + s.sub + '</span></span>' +
-      (n ? '<span class="nav-count urgent !bg-slate-900 dark:!bg-white dark:!text-slate-900" title="' + n + ' need attention">' + n + '</span>' : '') +
+      (n ? '<span class="nav-count urgent" title="' + n + ' need attention">' + n + '</span>' : '') +
       (on ? '<span class="text-blue-600">' + icon('check') + '</span>' : '') + '</button>';
   });
   if (u && u.empLink) {
     h += '<div class="my-1.5 border-t border-slate-100 dark:border-slate-800"></div>' +
-      '<a href="employee.html" class="flex items-center gap-2.5 px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800"><span class="sys-tile portal">' + icon('clock') + '</span>' +
+      '<a href="employee.html" class="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800"><span class="sys-tile portal">' + icon('clock') + '</span>' +
       '<span class="flex-1 min-w-0 leading-tight"><span class="block text-[13.5px] font-medium">My timesheet &amp; pay</span><span class="block text-[12px] text-slate-500">Your own hours, payslips and requests</span></span>' + icon('external', 'text-slate-400') + '</a>';
   }
   m.innerHTML = h;
@@ -450,7 +450,7 @@ function doLogout() {
 
 function init() {
   loadState();
-  console.log('[PayTrack] ready — users:', state.users.length, 'branches:', state.branches.length);
+  console.log('[Byte Plus] ready — users:', state.users.length, 'branches:', state.branches.length);
   if (!getSession() || !currentUser()) {
     window.location.href = 'login.html';
     return;
@@ -3016,7 +3016,7 @@ function renderAccess() {
   var h = metricStrip([
     { label: 'Employee portal', value: emps.length, note: 'Everyone with an Employee ID', hero: true },
     { label: 'Admins', value: count(function (e) { return empAccess(e).role === 'admin'; }), note: 'Every system, all branches' },
-    { label: 'Supervisors', value: count(function (e) { return empAccess(e).role === 'supervisor'; }), note: 'PayTrack for their branch' },
+    { label: 'Supervisors', value: count(function (e) { return empAccess(e).role === 'supervisor'; }), note: 'Payroll for their branch' },
     { label: 'Tickets', value: count(function (e) { return empSystems(e).indexOf('tickets') >= 0; }), note: 'Can open Tickets' },
     { label: 'Internet', value: count(function (e) { return empSystems(e).indexOf('isp') >= 0; }), note: 'Can open Internet' }
   ]);
@@ -3037,7 +3037,7 @@ function paintAccess() {
   }).sort(function (a, b) { return a.name.localeCompare(b.name); });
   var th = 'px-3 py-2 text-left text-[12px] font-medium text-slate-500 whitespace-nowrap';
   var h = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>' +
-    '<th class="' + th + ' !pl-4">Person</th><th class="' + th + '">Role</th><th class="' + th + '">PayTrack</th><th class="' + th + ' text-center">Tickets</th><th class="' + th + ' text-center">Internet</th><th class="' + th + ' hidden xl:table-cell !pr-4">Signs in to</th></tr></thead><tbody>';
+    '<th class="' + th + ' !pl-4">Person</th><th class="' + th + '">Role</th><th class="' + th + '">Payroll</th><th class="' + th + ' text-center">Tickets</th><th class="' + th + ' text-center">Internet</th><th class="' + th + ' hidden xl:table-cell !pr-4">Signs in to</th></tr></thead><tbody>';
   var me = currentUser() || {};
   rows.forEach(function (e) {
     var a = empAccess(e), sys = empSystems(e), admin = a.role === 'admin';

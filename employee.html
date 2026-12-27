@@ -3,21 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Employee Portal — PayTrack CRM</title>
-<link rel="icon" href="data:,">
+<title>My timesheet &amp; pay · Byte Plus</title>
+<link rel="icon" href="assets/pcbyte-mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="theme.js?v=15"></script>
-<link rel="stylesheet" href="theme.css?v=15">
+<script src="theme.js?v=16"></script>
+<link rel="stylesheet" href="theme.css?v=16">
 <style>
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .line-row .dispute-btn { opacity: 0; }
   .line-row:hover .dispute-btn, .line-row:focus-within .dispute-btn { opacity: 1; }
   @media (hover: none) { .line-row .dispute-btn { opacity: 1; } }
-  .ts-row.is-open { background: rgb(var(--violet) / .025); }
-  .chip-on { border-color: rgb(var(--violet)) !important; background: rgb(var(--violet) / .06); color: rgb(var(--violet)); font-weight: 500; }
+  .ts-row.is-open { background: rgb(var(--accent) / .025); }
+  .chip-on { border-color: rgb(var(--accent)) !important; background: rgb(var(--accent) / .06); color: rgb(var(--accent)); font-weight: 500; }
   .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem); }
   @media (min-width: 640px) { .safe-bottom { padding-bottom: 2rem; } }
   @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
@@ -28,32 +28,32 @@
 
 <!-- ================= PORTAL ================= -->
 <div id="portalView" class="hidden min-h-screen">
-  <header class="sticky top-0 z-30 bg-[#141417] text-white border-b border-[#1f1f24]">
+  <header class="sticky top-0 z-30 bg-[var(--chrome)] text-white">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-4">
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-7 h-7 rounded-md bg-white text-[#09090b] grid place-items-center text-[14px] font-semibold shrink-0">₱</div>
-        <div class="font-semibold text-[14px] truncate hidden md:block" data-company>PcByte</div>
+        <span class="brand-mark !w-8 !h-8"><img src="assets/pcbyte-mark.png" alt="" class="!w-[30px] !h-[30px]"></span>
+        <span class="hidden md:block leading-none"><span class="brand-name !text-[15px]">Byte<span>Plus</span></span><span class="brand-by">My timesheet &amp; pay</span></span>
       </div>
       <nav class="hidden sm:flex items-center gap-1 h-full ml-2" id="tabBar">
-        <button data-tab="home" onclick="switchTab('home')" class="ptab relative h-full px-2.5 text-[13.5px] border-b-2 border-transparent whitespace-nowrap text-[#a1a1ab]">Home</button>
-        <button data-tab="timesheet" onclick="switchTab('timesheet')" class="ptab relative h-full px-2.5 text-[13.5px] border-b-2 border-transparent whitespace-nowrap text-[#a1a1ab]">Timesheet<span data-badge="timesheet" class="nav-count urgent hidden ml-1.5">0</span></button>
-        <button data-tab="payslips" onclick="switchTab('payslips')" class="ptab relative h-full px-2.5 text-[13.5px] border-b-2 border-transparent whitespace-nowrap text-[#a1a1ab]">Payslips</button>
-        <button data-tab="requests" onclick="switchTab('requests')" class="ptab relative h-full px-2.5 text-[13.5px] border-b-2 border-transparent whitespace-nowrap text-[#a1a1ab]">Requests<span data-badge="requests" class="nav-count hidden ml-1.5">0</span></button>
+        <button data-tab="home" onclick="switchTab('home')" class="ptab relative h-full px-2.5 text-[13.5px] border-b-2 border-transparent whitespace-nowrap text-[#c6d4e3]">Home</button>
+        <button data-tab="timesheet" onclick="switchTab('timesheet')" class="ptab relative h-full px-2.5 text-[13.5px] border-b-2 border-transparent whitespace-nowrap text-[#c6d4e3]">Timesheet<span data-badge="timesheet" class="nav-count urgent hidden ml-1.5">0</span></button>
+        <button data-tab="payslips" onclick="switchTab('payslips')" class="ptab relative h-full px-2.5 text-[13.5px] border-b-2 border-transparent whitespace-nowrap text-[#c6d4e3]">Payslips</button>
+        <button data-tab="requests" onclick="switchTab('requests')" class="ptab relative h-full px-2.5 text-[13.5px] border-b-2 border-transparent whitespace-nowrap text-[#c6d4e3]">Requests<span data-badge="requests" class="nav-count hidden ml-1.5">0</span></button>
       </nav>
       <div class="ml-auto flex items-center gap-1">
-        <a id="myAppsLink" href="login.html" class="hidden items-center gap-1.5 h-8 px-2.5 mr-1 rounded-md border border-white/15 text-[12.5px] text-[#d1d1d7] hover:bg-white/10 hover:text-white" title="Your office apps"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="hidden sm:inline">Office apps</span></a>
-        <button onclick="toggleTheme()" class="w-8 h-8 grid place-items-center rounded-md hover:bg-white/10 text-[#a1a1ab] hover:text-white" title="Toggle theme" aria-label="Toggle theme"><span id="themeIcon"></span><span id="themeLabel" class="hidden"></span></button>
-        <button onclick="switchTab('home')" class="relative w-8 h-8 grid place-items-center rounded-md hover:bg-white/10 text-[#a1a1ab] hover:text-white" title="Updates" aria-label="Updates">
+        <a id="myAppsLink" href="login.html" class="hidden items-center gap-1.5 h-8 px-2.5 mr-1 rounded-md border border-white/20 text-[12.5px] text-[#c6d4e3] hover:bg-white/10 hover:text-white" title="Your office apps"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="hidden sm:inline">Office apps</span></a>
+        <button onclick="toggleTheme()" class="w-8 h-8 grid place-items-center rounded-md hover:bg-white/10 text-[#c6d4e3] hover:text-white" title="Toggle theme" aria-label="Toggle theme"><span id="themeIcon"></span><span id="themeLabel" class="hidden"></span></button>
+        <button onclick="switchTab('home')" class="relative w-8 h-8 grid place-items-center rounded-md hover:bg-white/10 text-[#c6d4e3] hover:text-white" title="Updates" aria-label="Updates">
           <svg class="ico" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
-          <span id="bellBadge" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-600 ring-2 ring-[#141417] text-[0px]">0</span>
+          <span id="bellBadge" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-600 ring-2 ring-[#0f2a47] text-[0px]">0</span>
         </button>
         <div class="flex items-center gap-2.5 pl-3 ml-1 border-l border-white/10">
-          <div id="meAvatar" class="w-7 h-7 rounded-full bg-[#2c2c33] text-white grid place-items-center text-[10.5px] font-semibold">?</div>
+          <div id="meAvatar" class="w-7 h-7 rounded-full bg-blue-500 text-white grid place-items-center text-[10.5px] font-semibold">?</div>
           <div class="hidden lg:block leading-tight">
             <div id="meName" class="text-[13px] font-medium">—</div>
-            <div id="meSub" class="text-[11.5px] text-[#8b8b95] font-mono">—</div>
+            <div id="meSub" class="text-[11.5px] text-[#8aa2bd] font-mono">—</div>
           </div>
-          <button onclick="portalLogout()" class="w-8 h-8 grid place-items-center rounded-md text-[#a1a1ab] hover:bg-white/10 hover:text-white" title="Sign out" aria-label="Sign out"><svg class="ico" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg></button>
+          <button onclick="portalLogout()" class="w-8 h-8 grid place-items-center rounded-md text-[#c6d4e3] hover:bg-white/10 hover:text-white" title="Sign out" aria-label="Sign out"><svg class="ico" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg></button>
         </div>
       </div>
     </div>
@@ -186,10 +186,10 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="alerts.js?v=15"></script>
-<script src="auth.js?v=15"></script>
-<script src="payroll-core.js?v=15"></script>
-<script src="dashboard.js?v=15"></script>
-<script src="employee.js?v=15"></script>
+<script src="alerts.js?v=16"></script>
+<script src="auth.js?v=16"></script>
+<script src="payroll-core.js?v=16"></script>
+<script src="dashboard.js?v=16"></script>
+<script src="employee.js?v=16"></script>
 </body>
 </html>

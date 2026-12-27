@@ -220,14 +220,14 @@ function isAdmin() { var u = currentUser(); return !!(u && u.role === 'admin'); 
    timesheet, pay and requests). Office systems are separate and are
    granted by an admin per employee:
      role 'employee'   → portal only, plus any apps assigned
-     role 'supervisor' → PayTrack for their branch, plus apps assigned
+     role 'supervisor' → Payroll for their branch, plus apps assigned
      role 'admin'      → every system, all branches
    apps: extra systems, e.g. ['tickets', 'isp'].
    Signing in with an Employee ID creates or updates a linked staff
    account (users[].empLink) so the office screens can scope by branch. */
 var ACCESS_ROLES = { employee: 'Employee', supervisor: 'Supervisor', admin: 'Admin' };
 var OFFICE_SYSTEMS = ['payroll', 'tickets', 'isp'];
-var SYSTEM_LABELS = { payroll: 'PayTrack', tickets: 'Tickets', isp: 'Internet' };
+var SYSTEM_LABELS = { payroll: 'Payroll', tickets: 'Tickets', isp: 'Internet' };
 function empAccess(e) { var a = (e && e.access) || {}; return { role: a.role || 'employee', apps: (a.apps || []).slice() }; }
 function empSystems(e) {
   var a = empAccess(e);
