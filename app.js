@@ -39,15 +39,121 @@ var PAGE_TITLES = {
   reports: ['Reports', 'Exports & summaries'],
   activity: ['Activity Log', 'Who did what, when'],
   branches: ['Branches', 'Admin — manage branches'],
-  users: ['Users', 'Admin — manage accounts']
+  users: ['Staff logins', 'Username sign-ins not tied to an employee'],
+  access: ['Access', 'Who can open which system'],
+  'tk-inbox': ['All open tickets', 'Every ticket that is not resolved'],
+  'tk-mine': ['Assigned to me', 'Tickets you own'],
+  'tk-unassigned': ['Unassigned', 'Pick these up first'],
+  'tk-overdue': ['Overdue', 'Past their due time'],
+  'tk-closed': ['Resolved', 'Resolved and closed tickets'],
+  'tk-board': ['Board', 'Drag tickets between stages'],
+  'tk-insights': ['Insights', 'Volume, speed and workload'],
+  'isp-overview': ['Internet overview', 'Subscribers, collections and messages'],
+  'isp-subscribers': ['Subscribers', 'Accounts, plans and balances'],
+  'isp-plans': ['Plans', 'Speeds and monthly prices'],
+  'isp-billing': ['Billing', 'Invoices and payments'],
+  'isp-automation': ['Automations', 'When SMS and email go out'],
+  'isp-templates': ['Templates', 'SMS and email wording'],
+  'isp-outbox': ['Outbox', 'Every message sent or queued']
 };
 
+/* Three separate systems in one site. Each has its own nav and home page;
+   the rail on the far left switches between them. */
+var SYSTEMS = {
+  payroll: { name: 'PayTrack', sub: 'Payroll', home: 'dashboard', icon: 'cash' },
+  tickets: { name: 'Tickets', sub: 'Ticketing', home: 'tk-inbox', icon: 'ticket' },
+  isp: { name: 'Internet', sub: 'Subscriptions', home: 'isp-overview', icon: 'wifi' }
+};
+var currentSystem = null, lastPageBySystem = {};
+function systemOf(page) {
+  if (String(page).indexOf('tk-') === 0) return 'tickets';
+  if (String(page).indexOf('isp-') === 0) return 'isp';
+  return 'payroll';
+}
+function switchSystem(sys) {
+  closeSysMenu();
+  var last = lastPageBySystem[sys];
+  if (last) goto(last.page, last.param); else goto(SYSTEMS[sys].home);
+}
+function applySystemChrome(sys) {
+  currentSystem = sys;
+  document.querySelectorAll('[data-sys-nav]').forEach(function (n) { n.classList.toggle('hidden', n.getAttribute('data-sys-nav') !== sys); });
+  var s = SYSTEMS[sys];
+  var tile = document.getElementById('sysTile');
+  tile.className = 'sys-tile ' + sys; tile.innerHTML = icon(s.icon);
+  document.getElementById('sysName').textContent = s.name;
+  document.getElementById('sysSub').textContent = s.sub;
+  // The pay period only means something in PayTrack
+  var pw = document.getElementById('periodWrap');
+  if (pw) { pw.classList.toggle('hidden', sys !== 'payroll'); pw.classList.toggle('flex', sys === 'payroll'); }
+  document.title = s.name + ' · ' + (state.settings.company || 'PcByte');
+}
+/* Things waiting in each system, for the switcher */
+function systemAttention(sys) {
+  if (sys === 'payroll') {
+    var open = scopedDisputes().filter(function (d) { return disputeIsOpen(d) && d.status !== 'needs_info'; }).length;
+    return open + pendingLeaveRequests().length + pendingCashAdvanceRequests().length;
+  }
+  if (sys === 'tickets' && typeof tkScoped === 'function') return tkScoped().filter(function (t) { return !tkIsDone(t) && (!t.assigneeId || tkIsOverdue(t)); }).length;
+  if (sys === 'isp' && typeof ispSubs === 'function') return ispSubs().filter(function (x) { return ispStatusOf(x) === 'overdue'; }).length;
+  return 0;
+}
+function renderSysMenu() {
+  var m = document.getElementById('sysMenu'), u = currentUser();
+  var h = '<div class="px-3 pt-1 pb-1.5 text-[11.5px] font-medium text-slate-400">Switch to</div>';
+  userSystems(u).forEach(function (k) {
+    var s = SYSTEMS[k], n = systemAttention(k), on = k === currentSystem;
+    h += '<button role="menuitem" onclick="switchSystem(\'' + k + '\')" class="w-full flex items-center gap-2.5 px-2.5 mx-0 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 ' + (on ? 'bg-slate-50 dark:bg-slate-800' : '') + '">' +
+      '<span class="sys-tile ' + k + '">' + icon(s.icon) + '</span><span class="flex-1 min-w-0 leading-tight"><span class="block text-[13.5px] font-medium">' + s.name + '</span><span class="block text-[12px] text-slate-500 truncate">' + s.sub + '</span></span>' +
+      (n ? '<span class="nav-count urgent !bg-slate-900 dark:!bg-white dark:!text-slate-900" title="' + n + ' need attention">' + n + '</span>' : '') +
+      (on ? '<span class="text-blue-600">' + icon('check') + '</span>' : '') + '</button>';
+  });
+  if (u && u.empLink) {
+    h += '<div class="my-1.5 border-t border-slate-100 dark:border-slate-800"></div>' +
+      '<a href="employee.html" class="flex items-center gap-2.5 px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800"><span class="sys-tile portal">' + icon('clock') + '</span>' +
+      '<span class="flex-1 min-w-0 leading-tight"><span class="block text-[13.5px] font-medium">My timesheet &amp; pay</span><span class="block text-[12px] text-slate-500">Your own hours, payslips and requests</span></span>' + icon('external', 'text-slate-400') + '</a>';
+  }
+  m.innerHTML = h;
+}
+function toggleSysMenu() {
+  var m = document.getElementById('sysMenu'), b = document.getElementById('sysSwitchBtn');
+  var open = m.classList.contains('hidden');
+  if (open) renderSysMenu();
+  m.classList.toggle('hidden', !open);
+  b.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function closeSysMenu() {
+  var m = document.getElementById('sysMenu'); if (!m) return;
+  m.classList.add('hidden');
+  document.getElementById('sysSwitchBtn').setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('click', function (e) {
+  var m = document.getElementById('sysMenu');
+  if (m && !m.classList.contains('hidden') && !m.parentElement.contains(e.target)) closeSysMenu();
+});
+function fillIcons(root) {
+  (root || document).querySelectorAll('[data-ico]').forEach(function (el) {
+    if (el.firstChild) return;
+    el.outerHTML = icon(el.getAttribute('data-ico'));
+  });
+}
+
 function goto(page, param) {
-  if ((page === 'branches' || page === 'users' || page === 'settings') && !isAdmin()) {
+  if ((page === 'branches' || page === 'users' || page === 'settings' || page === 'access') && !isAdmin()) {
     toast('Access denied.', 'red');
     return;
   }
+  if (!userCan(systemOf(page))) {
+    var allowed = userSystems();
+    if (!allowed.length) { window.location.href = 'login.html'; return; }
+    if (currentSystem) { toast('You do not have access to ' + SYSTEMS[systemOf(page)].name + '. Ask an admin.', 'red'); return; }
+    page = SYSTEMS[allowed[0]].home; param = null;
+  }
   currentPage = page; currentPageParam = param || null;
+  var sys = systemOf(page);
+  lastPageBySystem[sys] = { page: page, param: currentPageParam };
+  if (sys !== currentSystem) applySystemChrome(sys);
+  try { sessionStorage.setItem('paytrack_page', JSON.stringify({ page: page, param: currentPageParam })); } catch (e) {}
   var items = document.querySelectorAll('.nav-item');
   for (var i = 0; i < items.length; i++) {
     if (items[i].getAttribute('data-page') === page) {
@@ -62,7 +168,8 @@ function goto(page, param) {
   document.getElementById('topbarActions').innerHTML = '';
   document.getElementById('topbarActions').className = 'flex items-center gap-2 whitespace-nowrap shrink-0';
   renderCurrentPage();
-  if (window.innerWidth < 768) closeSidebar();
+  if (window.innerWidth < 1024) closeSidebar();
+  var c = document.getElementById('content'); if (c) c.scrollTop = 0;
 }
 
 function renderCurrentPage() {
@@ -79,6 +186,9 @@ function renderCurrentPage() {
   else if (currentPage === 'activity') renderActivity();
   else if (currentPage === 'branches') renderBranches();
   else if (currentPage === 'users') renderUsers();
+  else if (currentPage === 'access') renderAccess();
+  else if (systemOf(currentPage) === 'tickets') renderTickets();
+  else if (systemOf(currentPage) === 'isp') renderIsp();
   refreshNavBadges();
   refreshOpenDisputeModal();
 }
@@ -118,7 +228,7 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') {
     var open = document.querySelectorAll('.overlay:not(.hidden)');
     for (var i = 0; i < open.length; i++) closeModal(open[i].id);
-    closeUserMenu();
+    closeUserMenu(); closeSysMenu();
   }
 });
 
@@ -143,12 +253,16 @@ function paletteSource() {
   out.push({ icon: '+', label: 'File leave for an employee', sub: 'Action', run: function () { openAddLeave(); } });
   Object.keys(PAGE_TITLES).forEach(function (k) {
     if (k === 'employeeProfile') return;
-    if ((k === 'branches' || k === 'users' || k === 'settings') && !isAdmin()) return;
+    if ((k === 'branches' || k === 'users' || k === 'settings' || k === 'access') && !isAdmin()) return;
+    if (!userCan(systemOf(k))) return;
     out.push({ icon: '→', label: PAGE_TITLES[k][0], sub: PAGE_TITLES[k][1], run: function () { goto(k); } });
   });
   scopedEmployees().filter(function (e) { return e.status !== 'archived'; }).forEach(function (e) {
     out.push({ icon: initials(e.name), label: e.name, sub: (e.empId || '') + ' · ' + (e.department || '') + ' · ' + getBranchName(e.branchId), run: function () { goto('employeeProfile', e.id); }, person: true });
   });
+  if (userCan('tickets')) out = out.concat(ticketPaletteItems());
+  if (userCan('isp')) out = out.concat(ispPaletteItems());
+  if (!userCan('payroll')) return out.filter(function (x) { return x.sub !== 'Action'; });
   scopedDisputes().forEach(function (d) {
     var e = getEmployee(d.empId) || {};
     out.push({ icon: '#', label: d.ticketNo + ' · ' + (e.name || ''), sub: getDisputeCategory(d.category).label + ' · ' + (DISPUTE_STATUS[d.status] || {}).label, run: function () { openDisputeDetail(d.id); }, closed: !disputeIsOpen(d) });
@@ -244,9 +358,12 @@ function refreshTopbar() {
 
   document.getElementById('userAvatar').textContent = initials(u.name);
   document.getElementById('userNameLabel').textContent = u.name;
-  document.getElementById('userRoleLabel').textContent = u.role === 'admin' ? 'Admin' : 'Branch';
+  var rl = roleLabelOf(u);
+  document.getElementById('userRoleLabel').textContent = rl + (u.role !== 'admin' && u.branchId ? ' · ' + getBranchName(u.branchId) : '');
   document.getElementById('userMenuName').textContent = u.name;
-  document.getElementById('userMenuRole').textContent = u.role === 'admin' ? 'Administrator' : 'Branch account';
+  document.getElementById('userMenuRole').textContent = rl + ' · ' + userSystems(u).map(function (k) { return SYSTEMS[k].name; }).join(', ');
+  document.getElementById('myPortalLink').classList.toggle('hidden', !u.empLink);
+  document.getElementById('myPortalLink').classList.toggle('flex', !!u.empLink);
 
   var switcherWrap = document.getElementById('branchSwitcherWrap');
   var indicator = document.getElementById('branchIndicator');
@@ -309,16 +426,25 @@ function bootApp() {
     if (e.key !== STORE_KEY) return;
     loadState();
     refreshNavBadges();
-    if (currentPage === 'disputes' || currentPage === 'dashboard') renderCurrentPage();
+    if (currentPage === 'disputes' || currentPage === 'dashboard' || currentSystem !== 'payroll') renderCurrentPage();
     if (typeof refreshOpenDisputeModal === 'function') refreshOpenDisputeModal();
   });
-  goto('dashboard');
+  fillIcons();
+  var start = 'dashboard', startParam = null;
+  try {
+    var saved = JSON.parse(sessionStorage.getItem('paytrack_page') || 'null');
+    if (saved && PAGE_TITLES[saved.page] && saved.page !== 'employeeProfile' &&
+        !((saved.page === 'branches' || saved.page === 'users' || saved.page === 'settings' || saved.page === 'access') && !isAdmin()) &&
+        userCan(systemOf(saved.page))) { start = saved.page; startParam = saved.param; }
+  } catch (e) {}
+  goto(start, startParam);
 }
 
 function doLogout() {
   addLog('LOGOUT', 'Auth', null, 'Signed out');
   closeUserMenu();
   clearSession();
+  try { sessionStorage.removeItem('paytrack_emp_session'); sessionStorage.removeItem('paytrack_page'); } catch (e) {}
   window.location.href = 'login.html';
 }
 
@@ -1277,6 +1403,7 @@ async function approveLeave(id) {
   for (var i = 0; i < state.leaves.length; i++) if (state.leaves[i].id === id) l = state.leaves[i];
   if (!l) return;
   if (!canAccessBranch(l.branchId)) { toast('Access denied.', 'red'); return; }
+  if (blockOwn(l.empId)) return;
   var emp = getEmployee(l.empId);
   var ok = await confirmDialog(
     'Approve leave?',
@@ -1298,6 +1425,7 @@ async function rejectLeave(id) {
   var l = null;
   for (var i = 0; i < state.leaves.length; i++) if (state.leaves[i].id === id) l = state.leaves[i];
   if (!l) return;
+  if (blockOwn(l.empId)) return;
   if (!canAccessBranch(l.branchId)) { toast('Access denied.', 'red'); return; }
   var emp = getEmployee(l.empId);
   var ok = await confirmDialog(
@@ -2757,14 +2885,15 @@ function renderUsers() {
   if (!requireAdmin()) { goto('dashboard'); return; }
   document.getElementById('topbarActions').innerHTML = '<button onclick="openAddUser()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">+ Add User</button>';
   var html = '';
-  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-blue-500 rounded-none px-4 py-3">Admin only. Create branch accounts and grant access to specific branches.</div>';
+  html += '<div class="mb-4 text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-l-2 border-blue-500 rounded-none px-4 py-3">Username sign-ins that are not tied to an employee, such as the setup admin. To give an employee office access, use <button onclick=\"goto(\'access\')\" class=\"underline underline-offset-4 font-medium\">Access</button> instead.</div>';
   html += '<div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">';
-  html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">User Accounts</div><div class="text-xs text-slate-500 mt-0.5">' + state.users.length + ' total</div></div>';
+  html += '<div class="p-4 border-b border-slate-200 dark:border-slate-800"><div class="font-semibold text-sm">User Accounts</div><div class="text-xs text-slate-500 mt-0.5">' + state.users.filter(function (x) { return !x.empLink; }).length + ' total</div></div>';
   html += '<div class="w-full overflow-x-auto"><table class="w-full min-w-[800px] text-sm"><thead class="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase tracking-wider text-slate-500"><tr>';
   html += '<th class="px-4 py-2.5 text-left font-semibold">Name</th><th class="px-4 py-2.5 text-left font-semibold">Username</th><th class="px-4 py-2.5 text-left font-semibold">Role</th><th class="px-4 py-2.5 text-left font-semibold">Branch</th><th class="px-4 py-2.5 text-left font-semibold">Status</th><th class="px-4 py-2.5"></th>';
   html += '</tr></thead><tbody>';
   for (var i = 0; i < state.users.length; i++) {
     var u = state.users[i];
+    if (u.empLink) continue;
     html += '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">';
     html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 font-medium">' + esc(u.name) + '</td>';
     html += '<td class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 font-mono text-xs">' + esc(u.username) + '</td>';
@@ -2870,6 +2999,89 @@ async function deleteUser(id) {
   addLog('DELETE', 'User', id, 'Deleted user account: ' + u.username, { username: u.username });
   toast('User deleted.', 'red');
   renderUsers();
+}
+
+/* =================================================================
+   ACCESS — who can open which system
+   Everyone with an Employee ID has the employee portal. Office
+   systems are granted here: a role (employee, supervisor, admin)
+   plus extra apps (Tickets, Internet).
+   ================================================================= */
+var accessQuery = '';
+function renderAccess() {
+  if (!requireAdmin()) { goto('dashboard'); return; }
+  setTopbarActions('');
+  var emps = state.employees.filter(function (e) { return e.status !== 'archived'; });
+  var count = function (fn) { return emps.filter(fn).length; };
+  var h = metricStrip([
+    { label: 'Employee portal', value: emps.length, note: 'Everyone with an Employee ID', hero: true },
+    { label: 'Admins', value: count(function (e) { return empAccess(e).role === 'admin'; }), note: 'Every system, all branches' },
+    { label: 'Supervisors', value: count(function (e) { return empAccess(e).role === 'supervisor'; }), note: 'PayTrack for their branch' },
+    { label: 'Tickets', value: count(function (e) { return empSystems(e).indexOf('tickets') >= 0; }), note: 'Can open Tickets' },
+    { label: 'Internet', value: count(function (e) { return empSystems(e).indexOf('isp') >= 0; }), note: 'Can open Internet' }
+  ]);
+  h += '<div class="' + UI.card + ' overflow-hidden"><div class="card-head flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">' +
+    '<div class="text-[12.5px] text-slate-500 flex-1 min-w-[240px]">People sign in with their Employee ID. Their own timesheet and pay always stay in the employee portal, apart from the office systems below.</div>' +
+    '<label class="relative w-full sm:w-64"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">' + icon('search') + '</span><input value="' + esc(accessQuery) + '" oninput="accessQuery=this.value;paintAccess()" placeholder="Find a person" class="' + FIELD + ' !h-8 !pl-8"></label></div>' +
+    '<div id="accessTable"></div></div>';
+  document.getElementById('contentInner').innerHTML = h;
+  paintAccess();
+}
+function paintAccess() {
+  var el = document.getElementById('accessTable'); if (!el) return;
+  var w = accessQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  var rows = state.employees.filter(function (e) {
+    if (e.status === 'archived') return false;
+    var hay = (e.name + ' ' + e.empId + ' ' + (e.position || '') + ' ' + getBranchName(e.branchId)).toLowerCase();
+    return w.every(function (x) { return hay.indexOf(x) >= 0; });
+  }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  var th = 'px-3 py-2 text-left text-[12px] font-medium text-slate-500 whitespace-nowrap';
+  var h = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>' +
+    '<th class="' + th + ' !pl-4">Person</th><th class="' + th + '">Role</th><th class="' + th + '">PayTrack</th><th class="' + th + ' text-center">Tickets</th><th class="' + th + ' text-center">Internet</th><th class="' + th + ' hidden xl:table-cell !pr-4">Signs in to</th></tr></thead><tbody>';
+  var me = currentUser() || {};
+  rows.forEach(function (e) {
+    var a = empAccess(e), sys = empSystems(e), admin = a.role === 'admin';
+    var appCell = function (k) {
+      if (admin) return '<span class="inline-flex text-blue-600" title="Admins have every system">' + icon('check') + '</span>';
+      return switchBtn(sys.indexOf(k) >= 0, "setEmpApp('" + e.id + "','" + k + "')", SYSTEMS[k].name + ' for ' + e.name);
+    };
+    h += '<tr class="border-b border-slate-100 dark:border-slate-800/70 last:border-0">' +
+      '<td class="pl-4 pr-3 py-2.5"><div class="flex items-center gap-3">' + avatar(e.name, 28) + '<div class="min-w-0"><div class="font-medium truncate">' + esc(e.name) + (me.empLink === e.id ? ' <span class="text-slate-400 font-normal">(you)</span>' : '') + '</div>' +
+      '<div class="text-[12px] text-slate-500 truncate"><span class="font-mono">' + esc(e.empId) + '</span> · ' + esc(e.position || '') + ' · ' + esc(getBranchName(e.branchId)) + '</div></div></div></td>' +
+      '<td class="px-3 py-2.5"><select onchange="setEmpRole(\'' + e.id + '\',this.value)" class="' + FIELD + ' !h-8 !w-auto !pr-8 !text-[13px]">' +
+      Object.keys(ACCESS_ROLES).map(function (k) { return '<option value="' + k + '"' + (a.role === k ? ' selected' : '') + '>' + ACCESS_ROLES[k] + '</option>'; }).join('') + '</select></td>' +
+      '<td class="px-3 py-2.5 whitespace-nowrap">' + (admin ? 'All branches' : a.role === 'supervisor' ? esc(getBranchName(e.branchId)) : '<span class="text-slate-400">—</span>') + '</td>' +
+      '<td class="px-3 py-2.5 text-center">' + appCell('tickets') + '</td><td class="px-3 py-2.5 text-center">' + appCell('isp') + '</td>' +
+      '<td class="px-3 py-2.5 pr-4 hidden xl:table-cell"><div class="flex flex-wrap gap-1">' + chip('My portal', 'slate') + sys.map(function (k) { return chip(SYSTEMS[k].name, 'ink'); }).join('') + '</div></td></tr>';
+  });
+  if (!rows.length) h += '<tr><td colspan="6" class="px-4 py-12 text-center text-slate-500">No one matches.</td></tr>';
+  el.innerHTML = h + '</tbody></table></div>';
+}
+function setEmpRole(id, role) {
+  var e = getEmployee(id); if (!e) return;
+  var a = empAccess(e), me = currentUser() || {};
+  if (a.role === 'admin' && role !== 'admin') {
+    var admins = state.employees.filter(function (x) { return x.status !== 'archived' && empAccess(x).role === 'admin'; }).length;
+    var setupAdmin = state.users.some(function (u) { return !u.empLink && u.role === 'admin' && u.status === 'active'; });
+    if (admins <= 1 && !setupAdmin) { errorDialog('Keep at least one admin', 'Make someone else an admin first.'); paintAccess(); return; }
+    if (me.empLink === id) { errorDialog('You cannot remove your own admin role', 'Ask another admin to change it.'); paintAccess(); return; }
+  }
+  e.access = { role: role, apps: a.apps };
+  afterAccessChange(e, e.name + ' is now ' + ACCESS_ROLES[role]);
+}
+function setEmpApp(id, app) {
+  var e = getEmployee(id); if (!e) return;
+  var a = empAccess(e), on = a.apps.indexOf(app) >= 0;
+  a.apps = on ? a.apps.filter(function (x) { return x !== app; }) : a.apps.concat([app]);
+  e.access = a;
+  afterAccessChange(e, (on ? 'Removed ' : 'Gave ') + e.name + (on ? ' from ' : ' access to ') + SYSTEMS[app].name);
+}
+function afterAccessChange(e, msg) {
+  syncEmpUser(e);
+  addLog('UPDATE', 'Access', e.id, msg, { access: e.access });
+  saveState();
+  toast(msg + '.', 'green');
+  renderAccess();
 }
 
 /* =================================================================

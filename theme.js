@@ -14,7 +14,7 @@
    ================================================================= */
 (function () {
   var grey = {
-    50: '#f7f7f8', 100: '#f0f0f2', 200: '#e4e4e8', 300: '#d1d1d7', 400: '#a1a1ab',
+    50: '#f7f7f8', 100: '#efeff2', 200: '#e0e0e6', 300: '#cdcdd4', 400: '#a1a1ab',
     500: '#71717b', 600: '#56565f', 700: '#3f3f46', 800: '#27272b', 900: '#1a1a1e', 950: '#111113'
   };
   var indigo = {
@@ -95,6 +95,24 @@ var ICONS = {
   file: '<path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  ticket: '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4V7.5Z"/><path d="M14 6v12" stroke-dasharray="1.6 2"/>',
+  wifi: '<path d="M3.5 9.5a12 12 0 0 1 17 0M6.5 12.7a7.5 7.5 0 0 1 11 0M9.5 15.8a3.2 3.2 0 0 1 5 0"/><path d="M12 19h.01"/>',
+  mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 7.5 5.5 7.5-5.5"/>',
+  sms: '<path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/>',
+  zap: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z"/>',
+  layers: '<path d="m12 4 8.5 4.5L12 13 3.5 8.5 12 4Z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5"/>',
+  board: '<rect x="3.5" y="4.5" width="5" height="15" rx="1.5"/><rect x="10.5" y="4.5" width="5" height="10" rx="1.5"/><rect x="17.5" y="4.5" width="3" height="7" rx="1.5"/>',
+  archive: '<rect x="3.5" y="4.5" width="17" height="4" rx="1.2"/><path d="M5 8.5V19h14V8.5M10 12.5h4"/>',
+  send: '<path d="M20.5 3.5 10 14M20.5 3.5 14 20.5l-4-6.5-6.5-4 17-6.5Z"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/>',
+  pause: '<circle cx="12" cy="12" r="8"/><path d="M10 9v6M14 9v6"/>',
+  play: '<circle cx="12" cy="12" r="8"/><path d="m10.5 9 4.5 3-4.5 3V9Z"/>',
+  flag: '<path d="M6 21V4M6 4.5h10.5l-2 4 2 4H6"/>',
+  tag: '<path d="M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5V4Z"/><path d="M8.5 8.5h.01"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+  router: '<rect x="3.5" y="12.5" width="17" height="6" rx="2"/><path d="M7.5 15.5h.01M11 15.5h.01M15.5 12.5 18 6M8.5 12.5 6 6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>',
   dots: '<circle cx="12" cy="5.5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18.5" r="1"/>'
 };
 function icon(name, cls) {

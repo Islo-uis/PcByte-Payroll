@@ -25,6 +25,10 @@ function refreshNavBadges() {
   setBadge('timesheetBadge', openAll.filter(function (d) { return d.corrections; }).length);
   setBadge('leaveBadge', pendingLeaveRequests().length);
   setBadge('payrollBadge', pendingCashAdvanceRequests().length);
+  var dot = document.getElementById('railDot-payroll');
+  if (dot) dot.classList.toggle('hidden', !(openAll.length + pendingLeaveRequests().length + pendingCashAdvanceRequests().length));
+  if (typeof refreshTicketBadges === 'function') refreshTicketBadges();
+  if (typeof refreshIspBadges === 'function') refreshIspBadges();
 }
 
 function renderAttentionPanel() {
@@ -73,6 +77,7 @@ function findEmpDed(id) { for (var i = 0; i < state.employeeDeductions.length; i
 
 async function approveCashAdvance(id) {
   var d = findEmpDed(id); if (!d || !canAccessBranch(d.branchId)) return;
+  if (blockOwn(d.empId)) return;
   var emp = getEmployee(d.empId);
   var types = state.deductionTypes.filter(function (t) { return t.branchId === d.branchId && t.method === 'fixed' && t.active; });
   var type = types.filter(function (t) { return /cash\s*advance/i.test(t.name); })[0] || types[0];
@@ -90,6 +95,7 @@ async function approveCashAdvance(id) {
 }
 async function rejectCashAdvance(id) {
   var d = findEmpDed(id); if (!d || !canAccessBranch(d.branchId)) return;
+  if (blockOwn(d.empId)) return;
   var emp = getEmployee(d.empId);
   var reason = await promptDialog('Reject cash advance?', { inputType: 'textarea', label: 'Reason (shown to ' + (emp ? emp.name.split(' ')[0] : 'employee') + ')', placeholder: 'e.g. Outstanding balance must be settled first', confirmText: 'Reject request', validator: function (v) { return v && v.trim() ? null : 'Please give a reason.'; } });
   if (reason === null) return;
@@ -428,6 +434,7 @@ function dspStartReview() {
 
 async function dspApprove() {
   var d = getDispute(openDisputeId); if (!d) return;
+  if (blockOwn(d.empId)) return;
   var emp = getEmployee(d.empId);
   var periods = openPeriodsForBranch(d.branchId);
   if (!periods.length) { errorDialog('No open payroll period', 'The next payroll periods are already finalized for this branch.'); return; }
@@ -479,6 +486,7 @@ async function dspApprove() {
 
 async function dspReject() {
   var d = getDispute(openDisputeId); if (!d) return;
+  if (blockOwn(d.empId)) return;
   var emp = getEmployee(d.empId);
   var reason = await promptDialog('Not approve ' + d.ticketNo + '?', { inputType: 'textarea', label: 'Explain to ' + (emp ? emp.name.split(' ')[0] : 'the employee') + ' why the payslip is correct', placeholder: 'e.g. Biometric logs show time-in at 08:42; 42 minutes late is correct.', confirmText: 'Send decision', validator: function (v) { return v && v.trim().length >= 10 ? null : 'Please give a clear explanation (10+ characters).'; } });
   if (reason === null) return;
@@ -564,6 +572,7 @@ async function dspApproveTimesheet(id) {
   var d = getDispute(id || openDisputeId);
   if (!d || !d.corrections || !disputeIsOpen(d)) return;
   if (!canAccessBranch(d.branchId)) { toast('Access denied.', 'red'); return; }
+  if (blockOwn(d.empId)) return;
   var emp = getEmployee(d.empId); if (!emp) return;
   var fromModal = !id || id === openDisputeId;
   var picked = d.corrections.filter(function (c) { return !fromModal || dspPicked[c.date] !== false; });

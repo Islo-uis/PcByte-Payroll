@@ -3,66 +3,88 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in — PayTrack CRM</title>
+<title>Sign in · PcByte</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="theme.js?v=14"></script>
-<link rel="stylesheet" href="theme.css?v=14">
+<script src="theme.js?v=15"></script>
+<link rel="stylesheet" href="theme.css?v=15">
 </head>
-<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-
+<body class="bg-[#09090b] text-slate-900 dark:text-slate-100">
 <div class="min-h-screen flex flex-col">
-  <header class="px-6 sm:px-10 h-16 flex items-center gap-2.5">
-    <div class="w-7 h-7 rounded-md bg-slate-900 dark:bg-white text-white dark:text-slate-900 grid place-items-center text-[14px] font-semibold">₱</div>
-    <span class="font-semibold tracking-tight">PayTrack</span>
+  <header class="px-6 sm:px-10 h-16 flex items-center gap-2.5 text-white">
+    <div class="w-8 h-8 rounded-lg bg-white text-[#09090b] grid place-items-center text-[15px] font-semibold">₱</div>
+    <span class="font-semibold tracking-tight" data-company>PcByte</span>
   </header>
 
-  <main class="flex-1 flex items-center justify-center px-6 pb-16">
-    <div class="w-full max-w-[380px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-7 sm:p-8">
-      <h1 class="text-[20px] font-semibold leading-tight">Sign in</h1>
-      <p class="text-slate-500 mt-1 mb-6">Managers and payroll staff.</p>
+  <main class="flex-1 flex items-center justify-center px-5 pb-16">
+    <!-- Sign in -->
+    <div id="signinView" class="hidden w-full max-w-[400px]">
+      <div class="bg-white dark:bg-slate-900 border border-white/10 rounded-xl p-7 sm:p-8">
+        <h1 class="text-[21px] font-semibold leading-tight">Sign in</h1>
+        <p class="text-slate-500 mt-1 mb-6">Use your Employee ID. You will see the apps you have access to.</p>
+        <form id="empForm" class="space-y-4" onsubmit="event.preventDefault(); doLogin();">
+          <div>
+            <label for="loginEmpId" class="block text-[13px] font-medium mb-1.5">Employee ID</label>
+            <input id="loginEmpId" autocomplete="username" required autofocus placeholder="EMP-0001" autocapitalize="characters"
+                   class="w-full h-11 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono uppercase placeholder:normal-case placeholder:font-sans">
+          </div>
+          <div>
+            <label for="loginPin" class="block text-[13px] font-medium mb-1.5">PIN</label>
+            <input id="loginPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required placeholder="4 to 6 digits"
+                   class="w-full h-11 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono tracking-[.3em] placeholder:tracking-normal placeholder:font-sans">
+          </div>
+          <div id="loginError" class="hidden text-[13px] text-red-700 dark:text-red-400 border-l-2 border-red-600 pl-3 py-1"></div>
+          <button id="loginBtn" type="submit" class="w-full h-11 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-medium disabled:opacity-60">Sign in</button>
+        </form>
 
-      <form id="loginForm" class="space-y-4" onsubmit="event.preventDefault(); doLogin();">
+        <form id="staffForm" class="hidden space-y-4" onsubmit="event.preventDefault(); doStaffLogin();">
+          <div>
+            <label for="loginUsername" class="block text-[13px] font-medium mb-1.5">Username</label>
+            <input id="loginUsername" autocomplete="username" class="w-full h-11 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+          </div>
+          <div>
+            <label for="loginPassword" class="block text-[13px] font-medium mb-1.5">Password</label>
+            <input id="loginPassword" type="password" autocomplete="current-password" class="w-full h-11 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+          </div>
+          <div id="staffError" class="hidden text-[13px] text-red-700 dark:text-red-400 border-l-2 border-red-600 pl-3 py-1"></div>
+          <button type="submit" class="w-full h-11 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-medium">Sign in</button>
+        </form>
+        <button id="modeToggle" type="button" onclick="toggleStaffMode()" class="mt-5 text-[13px] text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 underline-offset-4 hover:underline">Use a staff username instead</button>
+
+        <details class="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 text-[13px] text-slate-500 group">
+          <summary class="cursor-pointer select-none list-none flex items-center justify-between hover:text-slate-900 dark:hover:text-slate-100">Demo sign-ins <span class="text-slate-400 group-open:rotate-45 transition-transform">+</span></summary>
+          <table class="mt-3 w-full text-[12.5px]">
+            <tr><td class="py-1 font-mono text-slate-900 dark:text-slate-100">EMP-0002</td><td>Admin: every system</td></tr>
+            <tr><td class="py-1 font-mono text-slate-900 dark:text-slate-100">EMP-0001</td><td>Supervisor: PayTrack + Tickets</td></tr>
+            <tr><td class="py-1 font-mono text-slate-900 dark:text-slate-100">EMP-0003</td><td>Employee: Internet</td></tr>
+          </table>
+          <div class="mt-2">PIN for all three: <span class="font-mono text-slate-900 dark:text-slate-100">1234</span>. Setup admin username: <span class="font-mono text-slate-900 dark:text-slate-100">admin</span> / <span class="font-mono text-slate-900 dark:text-slate-100">admin123</span>.</div>
+          <button type="button" onclick="resetDemoData()" class="mt-3 text-red-700 dark:text-red-400 hover:underline underline-offset-4">Reset demo data</button>
+        </details>
+      </div>
+      <p class="text-center text-[12px] text-slate-500 mt-5">Client-side demo. Don&rsquo;t use with real payroll data.</p>
+    </div>
+
+    <!-- Launcher: what this person can open -->
+    <div id="launcherView" class="hidden w-full max-w-[720px] text-white">
+      <div class="flex items-end justify-between gap-4 mb-6">
         <div>
-          <label for="loginUsername" class="block text-[13px] font-medium mb-1.5">Username</label>
-          <input id="loginUsername" type="text" autocomplete="username" required autofocus
-                 class="w-full h-10 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none">
+          <div class="text-[13px] text-[#8b8b95]" id="launchSub">Signed in</div>
+          <h1 class="text-[26px] font-semibold tracking-tight mt-0.5" id="launchHello">Hi</h1>
         </div>
-        <div>
-          <label for="loginPassword" class="block text-[13px] font-medium mb-1.5">Password</label>
-          <input id="loginPassword" type="password" autocomplete="current-password" required
-                 class="w-full h-10 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none">
-        </div>
-        <div id="loginError" class="hidden text-[13px] text-red-700 border-l-2 border-red-600 pl-3 py-1"></div>
-        <button id="loginBtn" type="submit"
-                class="w-full h-10 rounded-md bg-blue-600 hover:bg-blue-700 text-white shadow-md font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
-          <span id="loginBtnText">Sign in</span>
-        </button>
-      </form>
-
-      <p class="mt-6 text-[13px] text-slate-500">Employee? <a href="employee.html" class="text-violet-600 dark:text-violet-300 font-medium hover:underline underline-offset-4">Go to the employee portal</a></p>
-
-      <details class="mt-8 pt-5 border-t border-slate-100 dark:border-slate-800 text-[13px] text-slate-500 group">
-        <summary class="cursor-pointer select-none list-none flex items-center justify-between hover:text-slate-900">Demo accounts <span class="text-slate-400 group-open:rotate-45 transition-transform">+</span></summary>
-        <table class="mt-3 w-full font-mono text-[12px]">
-          <tr><td class="py-1 text-slate-900">admin</td><td>admin123</td><td class="text-right font-sans">Admin</td></tr>
-          <tr><td class="py-1 text-slate-900">branchA</td><td>branchA123</td><td class="text-right font-sans">Branch A</td></tr>
-          <tr><td class="py-1 text-slate-900">branchB</td><td>branchB123</td><td class="text-right font-sans">Branch B</td></tr>
-        </table>
-        <button type="button" onclick="resetDemoData()" class="mt-3 text-red-700 hover:underline underline-offset-4">Reset demo data</button>
-      </details>
+        <button onclick="signOutAll()" class="h-9 px-3 rounded-md border border-white/15 text-[13px] text-[#d1d1d7] hover:bg-white/5 shrink-0">Sign out</button>
+      </div>
+      <div id="launchMine"></div>
+      <div id="launchOffice"></div>
     </div>
   </main>
-
-  <footer class="px-6 sm:px-10 h-14 flex items-center text-[12px] text-slate-400">Client-side demo. Don&rsquo;t use with real payroll data.</footer>
 </div>
-
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="alerts.js?v=14"></script>
-<script src="auth.js?v=14"></script>
-<script src="login.js?v=14"></script>
+<script src="alerts.js?v=15"></script>
+<script src="auth.js?v=15"></script>
+<script src="login.js?v=15"></script>
 </body>
 </html>
