@@ -295,3 +295,16 @@ body.soa-open { overflow: hidden; }
   .sys-switch { padding-right: 6px; gap: 8px; }
 }
 @media (max-width: 767px) { #tkReply { min-height: 0; height: 64px; } }
+
+/* ---------- Outage map ---------- */
+.map-bg { fill: #f4f7fb; }
+.map-river { stroke: #bcd3f3; }
+.map-road { stroke: #ffffff; opacity: .9; }
+.map-label { fill: #1a2b47; paint-order: stroke; stroke: rgb(255 255 255 / .85); stroke-width: 3px; }
+.dark .map-bg { fill: #111d31; }
+.dark .map-river { stroke: #1c3a66; }
+.dark .map-road { stroke: #2a3b52; }
+.dark .map-label { fill: #e2e8f0; stroke: rgb(17 29 49 / .85); }
+.map-pulse { transform-box: fill-box; transform-origin: center; animation: mapPulse 1.8s ease-out infinite; }
+@keyframes mapPulse { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .map-pulse { animation: none; } }

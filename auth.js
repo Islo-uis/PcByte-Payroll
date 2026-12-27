@@ -92,6 +92,7 @@ function loadState() {
         state.adjustments = p.adjustments || [];
         state.tickets = p.tickets || [];
         state.isp = p.isp || null;
+        state.tkDispatch = p.tkDispatch || null;
         state.settings = p.settings || state.settings;
       }
     }

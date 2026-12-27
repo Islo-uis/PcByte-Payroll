@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Repair status · Byte Plus</title>
+<link rel="icon" href="assets/pcbyte-mark.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="theme.js?v=24"></script>
+<link rel="stylesheet" href="theme.css?v=24">
+<style>
+  .step-line { position: absolute; left: 15px; top: 34px; bottom: -14px; width: 2px; }
+</style>
+</head>
+<body class="bg-[var(--canvas)] text-slate-900 dark:text-slate-100 min-h-screen">
+<header class="bg-[var(--chrome)] text-white">
+  <div class="max-w-lg mx-auto flex items-center gap-3 px-4 h-14">
+    <span class="brand-mark"><img src="assets/pcbyte-mark.png" alt=""></span>
+    <span class="leading-none"><span class="brand-name">Byte<span>Plus</span></span><span class="brand-by">by PcByte Computers Corp.</span></span>
+  </div>
+</header>
+<main id="app" class="max-w-lg mx-auto px-4 py-5"></main>
+
+<script>
+/* Public repair tracker. Shows status only: no address, phone number, balance or account number.
+   Demo: reads what this browser saved. In production it asks the server with the link's random code,
+   and the code stops working 7 days after the repair is closed. */
+(function () {
+  var KEY = 'paytrack_crm_v3', token = new URLSearchParams(location.search).get('t') || '';
+  var el = document.getElementById('app');
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function clock(iso) { return new Date(iso).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }); }
+  function when(iso) {
+    var d = new Date(iso), t = new Date(), y = new Date(); y.setDate(t.getDate() - 1);
+    var day = d.toDateString() === t.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+    return day + ', ' + clock(iso);
+  }
+  function card(inner, extra) { return '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl ' + (extra || '') + '">' + inner + '</div>'; }
+  function gone(title, text) {
+    el.innerHTML = card('<div class="p-6 text-center"><div class="mx-auto w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 grid place-items-center text-slate-500">' + icon('search') + '</div>' +
+      '<h1 class="text-[18px] font-semibold mt-3">' + title + '</h1><p class="text-[14px] text-slate-500 mt-1.5">' + text + '</p></div>') + help(null);
+  }
+  function help(hotline) {
+    return card('<div class="p-4 text-[13.5px] space-y-3">' +
+      '<div class="font-semibold">Need help?</div>' +
+      (hotline ? '<a href="tel:' + esc(hotline.replace(/[^\d+]/g, '')) + '" class="flex items-center gap-3 h-11 px-3 rounded-lg border border-slate-200 dark:border-slate-700 font-medium">' + icon('phone', 'text-blue-600') + 'Call ' + esc(hotline) + '</a>' : '') +
+      '<div class="flex items-start gap-2.5 text-[12.5px] text-slate-500">' + icon('shield', 'mt-px text-emerald-600 shrink-0') + '<span>Our technicians wear a PcByte ID and never ask for your password, a one-time code, or cash payment at your home.</span></div></div>', 'mt-4');
+  }
+  function render() {
+    var st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (!token || token.length < 10) return gone('Link not valid', 'Please check the link in your text message.');
+    var t = st && (st.tickets || []).filter(function (x) { return x.trackToken === token; })[0];
+    if (!t) return gone('Repair not found', 'This link may have expired. Message us on Messenger and we\'ll check for you.');
+    var done = t.status === 'resolved' || t.status === 'closed';
+    if (done && t.resolvedAt && Date.now() - new Date(t.resolvedAt).getTime() > 7 * 864e5) return gone('This link has expired', 'Repair links stop working 7 days after the job is closed.');
+    var isp = st.isp || {}, sub = (isp.subscribers || []).filter(function (s) { return s.id === t.customerSubId; })[0];
+    var area = sub && (isp.areas || []).filter(function (a) { return a.id === sub.areaId; })[0];
+    var outage = sub && isp.support && (isp.support.outages || []).filter(function (o) { return o.areaId === sub.areaId && o.status !== 'restored'; })[0];
+    var tech = t.techId && st.tkDispatch && (st.tkDispatch.techs || []).filter(function (x) { return x.id === t.techId; })[0];
+    var first = tech ? tech.name.split(' ')[0] : null;
+    var hotline = isp.settings && isp.settings.soa && isp.settings.soa.hotline;
+    var steps = [
+      { k: 'Report received', at: t.createdAt, note: 'Repair ' + t.no },
+      { k: 'Technician assigned', at: t.joAckAt, note: first ? first + ' will contact you before coming.' : '' },
+      { k: 'On the way', at: t.otwAt || (done ? null : null), note: t.otwAt ? 'About 20 minutes from ' + clock(t.otwAt) + '.' : '' },
+      { k: 'Fixed', at: done ? (t.resolvedAt || t.updatedAt) : null, note: done ? 'Still no internet? Restart your modem, or message us.' : '' }
+    ];
+    var cur = done ? 3 : t.otwAt ? 2 : t.joAckAt ? 1 : 0;
+    var head = ['We got your report', 'Your technician is assigned', 'Your technician is on the way', 'Your internet is fixed'][cur];
+    var tone = done ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-blue-400';
+    var h = '<div class="text-[12.5px] text-slate-500 mb-1">Repair status · updated ' + clock(new Date().toISOString()) + '</div>' +
+      '<h1 class="text-[22px] font-semibold tracking-tight ' + tone + '">' + head + '</h1>' +
+      '<div class="text-[13.5px] text-slate-500 mt-1">' + esc(t.no) + (area ? ' · ' + esc(area.name) : '') + '</div>';
+    if (outage) h += '<div class="mt-4 flex items-start gap-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 p-3.5 text-[13px] text-amber-900 dark:text-amber-100">' + icon('alert', 'mt-px shrink-0') +
+      '<span>There is a known outage in ' + esc(area ? area.name : 'your area') + ' and our crew is on it.' + (outage.eta ? ' Expected back by ' + clock(outage.eta) + '.' : '') + '</span></div>';
+    var list = '<ol class="p-4 space-y-5">';
+    steps.forEach(function (s, i) {
+      var on = i <= cur, now = i === cur && !done;
+      list += '<li class="relative flex gap-3.5">' + (i < steps.length - 1 ? '<span class="step-line ' + (i < cur ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700') + '"></span>' : '') +
+        '<span class="relative z-10 w-8 h-8 shrink-0 rounded-full grid place-items-center ' + (on ? (done && i === 3 ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white') : 'bg-slate-100 dark:bg-slate-800 text-slate-400') + (now ? ' ring-4 ring-blue-100 dark:ring-blue-950' : '') + '">' +
+        (i < cur || (done && i === 3) ? icon('check', '!w-4 !h-4') : '<span class="text-[12px] font-semibold">' + (i + 1) + '</span>') + '</span>' +
+        '<div class="min-w-0 pt-1"><div class="text-[14.5px] ' + (on ? 'font-semibold' : 'text-slate-400') + '">' + s.k + '</div>' +
+        (on && s.at ? '<div class="text-[12.5px] text-slate-500">' + when(s.at) + '</div>' : '') +
+        (on && s.note ? '<div class="text-[13px] text-slate-600 dark:text-slate-300 mt-0.5">' + esc(s.note) + '</div>' : '') + '</div></li>';
+    });
+    list += '</ol>';
+    h += card(list, 'mt-4');
+    if (first && !done) h += card('<div class="p-4 flex items-center gap-3"><span class="w-10 h-10 rounded-full bg-blue-600 text-white grid place-items-center font-semibold">' + esc(first[0]) + '</span>' +
+      '<div><div class="text-[14px] font-semibold">' + esc(first) + '</div><div class="text-[12.5px] text-slate-500">Your PcByte technician</div></div></div>', 'mt-4');
+    h += help(hotline);
+    h += '<p class="text-[11.5px] text-slate-400 text-center mt-5">Demo page: it reads data saved in this browser. The real page loads from the server and works on any phone.</p>';
+    el.innerHTML = h;
+  }
+  render();
+  setInterval(render, 15000);
+  window.addEventListener('storage', render);
+})();
+</script>
+</body>
+</html>

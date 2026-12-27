@@ -422,7 +422,7 @@ function tkSetField(id, field, value) {
   if (field === 'status') {
     text = 'changed status to ' + TK_STATUS[value].label;
     if ((value === 'resolved' || value === 'closed') && !t.resolvedAt) t.resolvedAt = at;
-    if (value !== 'resolved' && value !== 'closed') t.resolvedAt = null;
+    if (value !== 'resolved' && value !== 'closed') { t.resolvedAt = null; if (value === 'open') t.otwAt = null; }
   }
   if (field === 'priority') text = 'changed priority to ' + TK_PRIORITY[value].label;
   if (field === 'category') text = 'moved this to ' + tkCategoryLabel(value);
@@ -438,7 +438,7 @@ function tkSetField(id, field, value) {
     if (value) { var how = tkDispatchJob(t); toast(how === 'sms' ? 'Job order texted to ' + tkTech(value).name + '. It works without mobile data.' : tkTech(value).name + ' was notified in the app.', 'green'); }
   }
   saveState();
-  if (field === 'status' && value === 'resolved') toast(t.no + ' resolved.', 'green');
+  if (field === 'status' && value === 'resolved') { toast(t.no + ' resolved.', 'green'); if (typeof ispOnJobUpdate === 'function') ispOnJobUpdate(t, 'RESOLVED'); }
   tkAfterChange();
 }
 function tkAfterChange() {
