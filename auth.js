@@ -276,13 +276,14 @@ function roleLabelOf(u) {
 }
 /* One-time: give the demo employees different access so the flows can be tried */
 function migrateAccess() {
-  if (state.settings.accessV1) { migrateAccessInv(); migrateAccessInvRoles(); return; }
+  if (state.settings.accessV1) { migrateAccessInv(); migrateAccessInvRoles(); migrateInvBranchB(); return; }
   var demo = { 'EMP-0002': { role: 'admin', apps: [] }, 'EMP-0001': { role: 'supervisor', apps: ['tickets'] }, 'EMP-0003': { role: 'employee', apps: ['isp'] } };
   state.employees.forEach(function (e) { if (!e.access) e.access = demo[e.empId] || { role: 'employee', apps: [] }; syncEmpUser(e); });
   state.settings.accessV1 = true;
   saveState();
   migrateAccessInv();
   migrateAccessInvRoles();
+  migrateInvBranchB();
 }
 /* One-time: Inventory arrived later. Give the demo supervisor and employee
    Inventory too, so the stock and point-of-sale flows can be tried. */
@@ -305,6 +306,21 @@ function migrateAccessInvRoles() {
     syncEmpUser(e);
   });
   state.settings.accessInvRoles = true;
+  saveState();
+}
+/* One-time: Inventory stock belongs to each person, and stock moves between
+   people and branches. Branch B had nobody, so add a cashier there. */
+function migrateInvBranchB() {
+  if (state.settings.invBranchB) return;
+  var bB = state.branches[1];
+  if (bB && !state.employees.some(function (e) { return e.branchId === bB.id && e.status !== 'archived'; })) {
+    var n = 4, taken = function (id) { return state.employees.some(function (e) { return e.empId === id; }); };
+    while (taken('EMP-' + String(n).padStart(4, '0'))) n++;
+    var e = { id: uid(), branchId: bB.id, empId: 'EMP-' + String(n).padStart(4, '0'), biometricId: String(1040 + n), name: 'Carlo Dizon', position: 'Cashier', department: 'Operations', contact: '09201234567', status: 'active', type: 'regular', dailyRate: 560, shiftIn: '08:00', shiftOut: '17:00', otRate: 1.25, sss: 650, philHealth: 325, pagIbig: 200, pin: '1234', createdAt: new Date().toISOString(),
+      access: { role: 'employee', apps: ['inv'], invRole: 'cashier' } };
+    state.employees.push(e); syncEmpUser(e);
+  }
+  state.settings.invBranchB = true;
   saveState();
 }
 function requireAdmin() {
