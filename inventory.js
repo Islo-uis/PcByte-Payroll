@@ -1,14 +1,14 @@
 /* =================================================================
    INVENTORY — stock and point of sale
    Rebuilt from the PcByte Inventory PHP system (public_html): products
-   and categories, stock held per location, a POS with VAT-inclusive
-   receipts, sale returns, stock transfers between locations, materials
+   and categories, stock held per person (account), a POS with VAT-inclusive
+   receipts, sale returns, stock transfers between people and branches, materials
    issued to field staff, defect removals (admin approval), supplier
    returns and a movement ledger. Runs in the browser like the other
    systems. Data: state.inv.
 
    Mapping from the PHP version:
-     client (cashier / stockman)  → locations (stores and a warehouse)
+     client (cashier / stockman)  → stock accounts, one per person (locations[], keyed by empId)
      product, category, stock      → products, categories, stock[loc][prod]
      totalsale + sales             → sales (with lines and returns)
      request                       → transfers (pending → approved → received)
@@ -26,10 +26,15 @@ var INV_TR_STATUS = {
   pending: { label: 'Needs approval', color: 'amber' },
   approved: { label: 'In transit', color: 'blue' },
   received: { label: 'Received', color: 'emerald' },
-  denied: { label: 'Denied', color: 'slate' }
+  denied: { label: 'Denied', color: 'slate' },
+  cancelled: { label: 'Cancelled', color: 'slate' }
 };
 
-function invD() { if (!state.inv) invSeed(); return state.inv; }
+function invD() {
+  if (!state.inv) invSeed();
+  if (!state.inv.accountsV1) { invLinkAccounts(state.inv); saveState(); }
+  return state.inv;
+}
 
 /* ---------- Roles (as in the PHP system) ----------
    cashier  : point of sale, returns, transfers, issuing materials, reporting defects
@@ -42,7 +47,7 @@ function invRoleLabel() { var r = invRole(); return r === 'admin' ? 'Admin' : IN
 function invCan(k) { return INV_PERMS[k].indexOf(invRole()) >= 0; }
 function invGuard(k) { if (invCan(k)) return true; toast('As ' + invRoleLabel() + ' in Inventory you cannot do that. Ask an admin.', 'red'); return false; }
 function invFind(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
-function invLoc(id) { return invFind(invD().locations, id) || { id: '', name: '—', kind: 'store' }; }
+function invLoc(id) { return invFind(invD().locations, id) || { id: '', name: '—' }; }
 function invProd(id) { return invFind(invD().products, id) || { id: id, name: 'Removed product', sku: '—', price: 0, cost: 0, catId: '' }; }
 function invCat(id) { return invFind(invD().categories, id) || { id: '', name: 'Uncategorised' }; }
 function invQty(locId, prodId) { var s = invD().stock[locId]; return (s && s[prodId]) || 0; }
@@ -52,9 +57,9 @@ function invAddQty(locId, prodId, n) {
 }
 function invTotalQty(prodId) { var t = 0; invD().locations.forEach(function (l) { t += invQty(l.id, prodId); }); return t; }
 function invReorder(p) { return p.reorder != null ? p.reorder : INV_LOW_DEFAULT; }
-/* Low = at or below the reorder level at a location. With every location in view, low anywhere counts. */
+/* Low = at or below the reorder level in an account. With every account in view, low anywhere counts. */
 function invLowestLoc(p) {
-  var locs = invFilter.loc === 'all' ? invD().locations : [invLoc(invFilter.loc)], best = null;
+  var locs = invScopeLocs(), best = null;
   locs.forEach(function (l) { var q = invQty(l.id, p.id); if (!best || q < best.qty) best = { loc: l, qty: q }; });
   return best || { loc: invLoc(''), qty: 0 };
 }
@@ -78,9 +83,73 @@ function invItemsText(lines) {
   if (lines.length === 1) return (lines[0].qty > 1 ? lines[0].qty + ' × ' : '') + first;
   return n + ' items · ' + first + ' +' + (lines.length - 1) + ' more';
 }
-function invLocName(id) { return invLoc(id).name; }
-function invStores() { return invD().locations.filter(function (l) { return l.kind === 'store'; }); }
-function invInScope(locId) { return invFilter.loc === 'all' || invFilter.loc === locId; }
+/* ---------- Stock accounts ----------
+   As in the PHP system, stock belongs to a person's account (the PHP
+   "client"): every cashier and stockman holds their own stock at their
+   branch, and stock moves from one person to another, in the same branch
+   or across branches. Admins and viewers see every account. */
+function invAccEmp(l) { return l && l.empId ? invFind(state.employees, l.empId) : null; }
+function invHolder(id) { var l = invLoc(id), e = invAccEmp(l); return e ? e.name : l.name; }
+function invAccBranch(id) { var l = invLoc(id), e = invAccEmp(l), b = getBranchById((e && e.branchId) || l.branchId); return b ? b.name : ''; }
+function invLocName(id) { var b = invAccBranch(id); return invHolder(id) + (b ? ' (' + b + ')' : ''); }
+function invMyAccId() {
+  var u = currentUser(); if (!u || !u.empLink) return null;
+  var l = invD().locations.filter(function (x) { return x.empId === u.empLink; })[0];
+  return l ? l.id : null;
+}
+function invSeesAll() { var r = invRole(); return r === 'admin' || r === 'viewer' || !invMyAccId(); }
+/* Acts for this account: its holder, or an admin. */
+function invHolds(locId) { return invRole() === 'admin' || (!!locId && invMyAccId() === locId); }
+function invMyLocs() { var me = invMyAccId(); return invSeesAll() ? invD().locations : invD().locations.filter(function (l) { return l.id === me; }); }
+function invScope() {
+  invEnsureAccounts();
+  if (!invSeesAll()) invFilter.loc = invMyAccId();
+  else if (invFilter.loc !== 'all' && (!invFind(invD().locations, invFilter.loc) || !invInBranch(invFilter.loc))) invFilter.loc = 'all';
+}
+/* Everyone given Inventory as a cashier or stockman gets an account. */
+function invEnsureAccounts() {
+  var D = invD(), added = false;
+  state.employees.forEach(function (e) {
+    if (e.status === 'archived' || e.status === 'inactive') return;
+    var a = empAccess(e);
+    if (a.role === 'admin' || a.apps.indexOf('inv') < 0 || a.invRole === 'viewer') return;
+    if (D.locations.some(function (l) { return l.empId === e.id; })) return;
+    var id = 'acc' + uid();
+    D.locations.push({ id: id, empId: e.id, name: e.name, branchId: e.branchId });
+    D.stock[id] = {}; added = true;
+  });
+  if (added) saveState();
+}
+/* One-time: the first version held stock per place. Hand each place to a
+   person (the old warehouse to the admin, the stores to the cashiers), give
+   the stockman an account of their own. */
+function invLinkAccounts(D, force) {
+  if (D.accountsV1 && !force) return;
+  var live = state.employees.filter(function (e) { return e.status !== 'archived'; });
+  var byCode = function (c) { return live.filter(function (e) { return e.empId === c; })[0]; };
+  var b1 = state.branches[1], inB = b1 ? live.filter(function (e) { return e.branchId === b1.id; })[0] : null;
+  var map = { loc1: byCode('EMP-0002'), loc2: byCode('EMP-0003'), loc3: inB };
+  D.locations.forEach(function (l) {
+    var e = map[l.id];
+    if (e && !l.empId && !D.locations.some(function (x) { return x.empId === e.id; })) { l.empId = e.id; l.name = e.name; l.branchId = e.branchId; }
+    delete l.kind;
+  });
+  var m = byCode('EMP-0001');
+  if (m && !D.locations.some(function (x) { return x.empId === m.id; })) {
+    var id = invFind(D.locations, 'loc4') ? 'acc' + uid() : 'loc4', rnd = seeded(41);
+    D.locations.push({ id: id, empId: m.id, name: m.name, branchId: m.branchId });
+    D.stock[id] = {};
+    D.products.forEach(function (p) { D.stock[id][p.id] = Math.round(invReorder(p) * (0.8 + rnd() * 1.6)); });
+  }
+  D.accountsV1 = true;
+}
+/* The header picks one account or all; for those who see every account,
+   the app's branch switcher narrows "all" to one branch. */
+function invBranchCtx() { if (!invSeesAll() || typeof getBranchContext !== 'function') return 'all'; return getBranchContext() || 'all'; }
+function invAccBranchId(id) { var l = invLoc(id), e = invAccEmp(l); return (e && e.branchId) || l.branchId || null; }
+function invInBranch(locId) { var b = invBranchCtx(); return b === 'all' || invAccBranchId(locId) === b; }
+function invInScope(locId) { return invFilter.loc === 'all' ? invInBranch(locId) : invFilter.loc === locId; }
+function invScopeLocs() { return invFilter.loc === 'all' ? invD().locations.filter(function (l) { return invInBranch(l.id); }) : [invLoc(invFilter.loc)]; }
 
 /* ---------- Demo data ---------- */
 function invSeed() {
@@ -88,11 +157,11 @@ function invSeed() {
   var b0 = (state.branches[0] || {}).id || null, b1 = (state.branches[1] || state.branches[0] || {}).id || null;
   var D = {
     settings: { vatRate: 12, storeName: 'PcByte Computers Corp.', tin: '000-000-000-00000', footer: 'Thank you for shopping at PcByte! Items may be exchanged within 7 days with this receipt.' },
-    seq: { sale: 0, tr: 0, is: 0, rm: 0, sr: 0, dr: 0, adj: 0, sku: 0 },
+    seq: { sale: 0, tr: 0, is: 0, rm: 0, sr: 0, dr: 0, adj: 0, sku: 0 }, accountsV1: true,
     locations: [
-      { id: 'loc1', name: 'Main warehouse', kind: 'warehouse', branchId: null },
-      { id: 'loc2', name: 'Poblacion store', kind: 'store', branchId: b0 },
-      { id: 'loc3', name: 'San Isidro store', kind: 'store', branchId: b1 }
+      { id: 'loc1', name: 'Main stock', branchId: null },
+      { id: 'loc2', name: 'Poblacion store', branchId: b0 },
+      { id: 'loc3', name: 'San Isidro store', branchId: b1 }
     ],
     categories: ['Networking', 'Fiber & install', 'Cables', 'Storage', 'Peripherals', 'Components', 'Accessories'].map(function (n, i) { return { id: 'cat' + (i + 1), name: n }; }),
     products: [], stock: {}, sales: [], transfers: [], issues: [], removals: [], supplierReturns: [], deliveries: [], adjustments: []
@@ -139,6 +208,8 @@ function invSeed() {
   });
   // A few that need restocking
   D.stock.loc2.p5 = 4; D.stock.loc3.p13 = 1; D.stock.loc3.p17 = 3; D.stock.loc2.p20 = 0; D.stock.loc1.p14 = 2;
+  invLinkAccounts(D, true);
+  var who = function (loc) { return invHolder(loc); };
 
   var staffNames = state.employees.filter(function (e) { return e.status !== 'archived'; }).map(function (e) { return e.name; });
   var cashiers = staffNames.length ? staffNames : ['Front desk'];
@@ -164,7 +235,7 @@ function invSeed() {
         var disc = rnd() < 0.12 ? Math.round(sub * 0.05) : 0, total = sub - disc;
         var cash = Math.ceil(total / 100) * 100 + (rnd() < 0.4 ? 500 : 0);
         var v = invVat(total);
-        D.sales.push({ id: 'sl' + (D.sales.length + 1), no: invNo('sale', 'OR', 6), locId: loc, cashier: cashiers[Math.floor(rnd() * cashiers.length)], customer: customers[Math.floor(rnd() * customers.length)], at: at.toISOString(),
+        D.sales.push({ id: 'sl' + (D.sales.length + 1), no: invNo('sale', 'OR', 6), locId: loc, cashier: who(loc), customer: customers[Math.floor(rnd() * customers.length)], at: at.toISOString(),
           lines: lines, subtotal: sub, discount: disc, total: total, net: v.net, vat: v.vat, cash: cash, change: cash - total, refunded: 0, returns: [] });
       }
     });
@@ -177,43 +248,43 @@ function invSeed() {
   if (rs) { var rl = rs.lines[0]; rl.returned = 1; var amt = invR2(rl.price * (rs.total / rs.subtotal)); rs.refunded = amt; rs.returns.push({ at: new Date(new Date(rs.at).getTime() + 864e5).toISOString(), by: rs.cashier, reason: 'Defective on arrival', lines: [{ prodId: rl.prodId, qty: 1 }], refund: amt }); }
 
   var ago = function (days, hour) { var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, hour || 10, 15); return d.toISOString(); };
-  // Deliveries into the warehouse
+  // Deliveries into the admin's account
   [[24, 'NetSource Trading', [['p1', 20], ['p3', 15], ['p4', 30]]], [12, 'FiberLink Supply', [['p5', 60], ['p7', 400], ['p8', 25]]], [3, 'Digital Parts Inc.', [['p13', 20], ['p15', 40], ['p21', 15]]]].forEach(function (x) {
-    D.deliveries.push({ id: uid(), no: invNo('dr', 'DR', 5), locId: 'loc1', supplier: x[1], at: ago(x[0], 9), by: cashiers[0], lines: x[2].map(function (l) { return { prodId: l[0], qty: l[1], cost: invProd(l[0]).cost }; }) });
+    D.deliveries.push({ id: uid(), no: invNo('dr', 'DR', 5), locId: 'loc1', supplier: x[1], at: ago(x[0], 9), by: who('loc1'), lines: x[2].map(function (l) { return { prodId: l[0], qty: l[1], cost: invProd(l[0]).cost }; }) });
   });
-  // Transfers between locations
+  // Transfers between people, within and across branches
   var tr = function (from, to, lines, status, days, note) {
     var t = { id: uid(), no: invNo('tr', 'TR'), fromLocId: from, toLocId: to, lines: lines.map(function (l) { return { prodId: l[0], qty: l[1], given: status === 'pending' || status === 'denied' ? 0 : l[1] }; }),
-      status: status, note: note || '', requestedBy: cashiers[(days + 1) % cashiers.length], createdAt: ago(days, 11) };
-    if (status !== 'pending') { t.decidedBy = cashiers[0]; t.decidedAt = ago(days, 15); }
+      status: status, note: note || '', requestedBy: who(to), createdAt: ago(days, 11) };
+    if (status !== 'pending') { t.decidedBy = who(from); t.decidedAt = ago(days, 15); }
     if (status === 'received') t.receivedAt = ago(Math.max(0, days - 1), 10);
     D.transfers.push(t);
   };
   tr('loc1', 'loc2', [['p1', 6], ['p17', 10]], 'received', 9);
   tr('loc1', 'loc3', [['p13', 4], ['p17', 8]], 'approved', 1, 'For the weekend sale');
   tr('loc1', 'loc2', [['p5', 12], ['p20', 4]], 'pending', 0, 'ONU stock is low, installs this week');
-  tr('loc2', 'loc3', [['p11', 6]], 'pending', 0);
+  tr('loc2', 'loc3', [['p11', 6]], 'pending', 0, 'Out of USB-C cables at Branch B');
+  if (invFind(D.locations, 'loc4')) tr('loc4', 'loc2', [['p9', 50], ['p12', 2]], 'pending', 0, 'Cable for walk-in orders');
   tr('loc3', 'loc2', [['p24', 10]], 'denied', 6, 'Asked for too many');
   // Materials issued to field staff (the PHP "area" dispatch)
   var techs = staffNames.length ? staffNames : ['Field technician'];
-  D.issues.push({ id: uid(), no: invNo('is', 'IS'), locId: 'loc1', staff: techs[0], job: 'Fiber installs, San Isidro', at: ago(1, 8), by: cashiers[0], status: 'out',
+  D.issues.push({ id: uid(), no: invNo('is', 'IS'), locId: 'loc1', staff: techs[0], job: 'Fiber installs, San Isidro', at: ago(1, 8), by: who('loc1'), status: 'out',
     lines: [{ prodId: 'p5', qty: 3, returned: 0 }, { prodId: 'p7', qty: 12, returned: 0 }, { prodId: 'p9', qty: 60, returned: 0 }], returns: [] });
-  D.issues.push({ id: uid(), no: invNo('is', 'IS'), locId: 'loc2', staff: techs[1 % techs.length], job: 'Office network, Mabini Clinic', at: ago(5, 9), by: cashiers[0], status: 'out',
+  D.issues.push({ id: uid(), no: invNo('is', 'IS'), locId: 'loc2', staff: techs[1 % techs.length], job: 'Office network, Mabini Clinic', at: ago(5, 9), by: who('loc2'), status: 'out',
     lines: [{ prodId: 'p3', qty: 2, returned: 0 }, { prodId: 'p12', qty: 1, returned: 0 }, { prodId: 'p9', qty: 120, returned: 0 }], returns: [] });
-  D.issues.push({ id: uid(), no: invNo('is', 'IS'), locId: 'loc1', staff: techs[2 % techs.length], job: 'Repair visits', at: ago(8, 8), by: cashiers[0], status: 'closed', closedAt: ago(7, 17),
-    lines: [{ prodId: 'p5', qty: 2, returned: 1 }, { prodId: 'p7', qty: 10, returned: 4 }], returns: [{ at: ago(7, 17), by: cashiers[0], lines: [{ prodId: 'p5', qty: 1 }, { prodId: 'p7', qty: 4 }] }] });
+  D.issues.push({ id: uid(), no: invNo('is', 'IS'), locId: 'loc1', staff: techs[2 % techs.length], job: 'Repair visits', at: ago(8, 8), by: who('loc1'), status: 'closed', closedAt: ago(7, 17),
+    lines: [{ prodId: 'p5', qty: 2, returned: 1 }, { prodId: 'p7', qty: 10, returned: 4 }], returns: [{ at: ago(7, 17), by: who('loc1'), lines: [{ prodId: 'p5', qty: 1 }, { prodId: 'p7', qty: 4 }] }] });
   // Defects
-  D.removals.push({ id: uid(), no: invNo('rm', 'RM'), locId: 'loc2', lines: [{ prodId: 'p5', qty: 1 }], reason: 'Defective', note: 'No PON light after setup, customer swapped', status: 'pending', requestedBy: cashiers[1 % cashiers.length], at: ago(0, 9) });
-  D.removals.push({ id: uid(), no: invNo('rm', 'RM'), locId: 'loc1', lines: [{ prodId: 'p10', qty: 2 }], reason: 'Damaged', note: 'Crushed in delivery box', status: 'approved', requestedBy: cashiers[0], at: ago(10, 13), decidedBy: 'Admin', decidedAt: ago(9, 9) });
-  D.supplierReturns.push({ id: uid(), no: invNo('sr', 'SR'), locId: 'loc1', prodId: 'p13', qty: 3, supplier: 'Digital Parts Inc.', note: 'Failed health check', at: ago(6, 14), by: cashiers[0], replaced: 0, status: 'returned', replacements: [] });
-  D.supplierReturns.push({ id: uid(), no: invNo('sr', 'SR'), locId: 'loc1', prodId: 'p1', qty: 2, supplier: 'NetSource Trading', note: 'Under warranty', at: ago(20, 10), by: cashiers[0], replaced: 2, status: 'replaced', replacements: [{ at: ago(14, 10), qty: 2, by: cashiers[0] }] });
+  D.removals.push({ id: uid(), no: invNo('rm', 'RM'), locId: 'loc2', lines: [{ prodId: 'p5', qty: 1 }], reason: 'Defective', note: 'No PON light after setup, customer swapped', status: 'pending', requestedBy: who('loc2'), at: ago(0, 9) });
+  D.removals.push({ id: uid(), no: invNo('rm', 'RM'), locId: 'loc1', lines: [{ prodId: 'p10', qty: 2 }], reason: 'Damaged', note: 'Crushed in delivery box', status: 'approved', requestedBy: who('loc1'), at: ago(10, 13), decidedBy: 'Admin', decidedAt: ago(9, 9) });
+  D.supplierReturns.push({ id: uid(), no: invNo('sr', 'SR'), locId: 'loc1', prodId: 'p13', qty: 3, supplier: 'Digital Parts Inc.', note: 'Failed health check', at: ago(6, 14), by: who('loc1'), replaced: 0, status: 'returned', replacements: [] });
+  D.supplierReturns.push({ id: uid(), no: invNo('sr', 'SR'), locId: 'loc1', prodId: 'p1', qty: 2, supplier: 'NetSource Trading', note: 'Under warranty', at: ago(20, 10), by: who('loc1'), replaced: 2, status: 'replaced', replacements: [{ at: ago(14, 10), qty: 2, by: who('loc1') }] });
   saveState();
 }
 
 /* ---------- Router ---------- */
 function renderInv() {
-  invD();
-  if (invFilter.loc !== 'all' && !invFind(invD().locations, invFilter.loc)) invFilter.loc = 'all';
+  invD(); invScope();
   var nav = document.querySelector('.nav-item[data-page="inv-pos"]'); if (nav) nav.classList.toggle('hidden', !invCan('sell'));
   var p = currentPage;
   if (p === 'inv-pos') return invCan('sell') ? invRenderPos() : invRenderNoAccess('ring up sales');
@@ -238,9 +309,19 @@ function invRenderNoAccess(what) {
     '<div class="text-[15px] font-semibold">Your Inventory role is ' + esc(invRoleLabel()) + '</div><div class="text-[13px] text-slate-500 mt-1">' + esc(invRoleLabel()) + 's cannot ' + esc(what) + '. An admin can change your role under Access.</div></div>';
 }
 function invLocSelect() {
-  return '<label class="head-select" title="Location">' + icon('pin', 'text-slate-400') +
-    '<select onchange="invFilter.loc=this.value;renderInv()" aria-label="Location"><option value="all">All locations</option>' +
-    invD().locations.map(function (l) { return '<option value="' + l.id + '"' + (invFilter.loc === l.id ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + '</select></label>';
+  if (!invSeesAll()) return '<span class="head-select !pr-3" title="Your stock">' + icon('user', 'text-slate-400') + '<span class="font-medium">My stock</span></span>';
+  return '<label class="head-select" title="Stock account">' + icon('user', 'text-slate-400') +
+    '<select onchange="invFilter.loc=this.value;renderInv()" aria-label="Stock account"><option value="all">All accounts</option>' + invAccOptions(invFilter.loc, invD().locations.filter(function (l) { return invInBranch(l.id); })) + '</select></label>';
+}
+/* Account options grouped by branch. */
+function invAccOptions(sel, list, label) {
+  var groups = {}, order = [];
+  (list || invD().locations).forEach(function (l) { var b = invAccBranch(l.id) || 'No branch'; if (!groups[b]) { groups[b] = []; order.push(b); } groups[b].push(l); });
+  return order.map(function (b) {
+    return '<optgroup label="' + esc(b) + '">' + groups[b].map(function (l) {
+      return '<option value="' + l.id + '"' + (l.id === sel ? ' selected' : '') + '>' + esc(label ? label(l) : invHolder(l.id)) + '</option>';
+    }).join('') + '</optgroup>';
+  }).join('');
 }
 function invActions(extra) { setTopbarActions(invLocSelect() + (extra || '')); }
 function invBtn(label, onclick, ico, primary) { return '<button onclick="' + onclick + '" class="' + UI.btn + ' ' + (primary ? UI.primary : UI.ghost) + ' !h-8 !px-3">' + (ico ? icon(ico) : '') + esc(label) + '</button>'; }
@@ -272,7 +353,7 @@ function invRenderOverview() {
   var sum = function (arr, fn) { return arr.reduce(function (a, x) { return a + fn(x); }, 0); };
   var monthNet = sum(month, invSaleNet), monthVat = sum(month, function (s) { return invVat(invSaleNet(s)).vat; });
   var profit = sum(month, function (s) { return invVat(invSaleNet(s)).net - invSaleCost(s); });
-  var locs = invFilter.loc === 'all' ? D.locations : [invLoc(invFilter.loc)];
+  var locs = invScopeLocs();
   var value = 0; D.products.forEach(function (p) { locs.forEach(function (l) { value += invQty(l.id, p.id) * p.cost; }); });
   var low = invActiveProducts().filter(function (p) { return invIsLow(p); });
   var h = (invRole() !== 'admin' ? '<div class="flex items-center gap-2 mb-3 text-[12.5px] text-slate-500">' + icon('key', '!w-4 !h-4') + '<span>You work in Inventory as <b class="text-slate-700 dark:text-slate-200 font-medium">' + esc(invRoleLabel()) + '</b>' +
@@ -281,7 +362,7 @@ function invRenderOverview() {
     { label: 'Sales this month', value: invMoney(monthNet).replace(/\.\d\d$/, ''), note: 'Includes ' + invMoney(monthVat).replace(/\.\d\d$/, '') + ' VAT' },
     { label: 'Gross profit', value: invMoney(profit).replace(/\.\d\d$/, ''), note: monthNet ? Math.round(profit / invVat(monthNet).net * 100) + '% margin before VAT' : 'No sales yet' },
     { label: 'Stock value', value: invMoney(value).replace(/\.\d\d$/, ''), note: 'At cost, ' + (invFilter.loc === 'all' ? 'all locations' : esc(invLocName(invFilter.loc))) },
-    { label: 'Low stock', value: '<span class="' + (low.length ? 'text-red-600 dark:text-red-400' : '') + '">' + low.length + '</span>', note: invFilter.loc === 'all' ? 'At or below reorder at some location' : 'At or below reorder level' }
+    { label: 'Low stock', value: '<span class="' + (low.length ? 'text-red-600 dark:text-red-400' : '') + '">' + low.length + '</span>', note: invFilter.loc === 'all' ? 'At or below reorder in some account' : 'At or below reorder level' }
   ]);
   // Daily bars, last 14 days
   var days = [], max = 0;
@@ -339,18 +420,17 @@ function invRenderOverview() {
 
 /* ---------- Point of sale ---------- */
 function invPosLocation() {
-  if (invFilter.loc !== 'all' && invLoc(invFilter.loc).kind === 'store') invPosLoc = invFilter.loc;
-  if (!invPosLoc || !invFind(invD().locations, invPosLoc)) {
-    var u = currentUser(), mine = u && u.branchId ? invStores().filter(function (l) { return l.branchId === u.branchId; })[0] : null;
-    invPosLoc = (mine || invStores()[0] || invD().locations[0]).id;
-  }
+  if (!invSeesAll()) return (invPosLoc = invMyAccId());
+  if (invFilter.loc !== 'all') invPosLoc = invFilter.loc;
+  if (!invPosLoc || !invFind(invD().locations, invPosLoc)) invPosLoc = invMyAccId() || invD().locations[0].id;
   return invPosLoc;
 }
 function invRenderPos() {
   var loc = invPosLocation();
-  setTopbarActions('<label class="head-select" title="Selling from">' + icon('pin', 'text-slate-400') +
+  setTopbarActions(!invSeesAll() ? '<span class="head-select !pr-3" title="Selling from">' + icon('user', 'text-slate-400') + '<span class="font-medium">Selling from my stock</span></span>' :
+    '<label class="head-select" title="Selling from">' + icon('user', 'text-slate-400') +
     '<select onchange="invPosLoc=this.value;if(invFilter.loc!==\'all\')invFilter.loc=this.value;invCart.lines=[];renderInv()" aria-label="Selling from">' +
-    invD().locations.map(function (l) { return '<option value="' + l.id + '"' + (loc === l.id ? ' selected' : '') + '>Selling from ' + esc(l.name) + '</option>'; }).join('') + '</select></label>');
+    invAccOptions(loc, null, function (l) { return 'Selling from ' + invHolder(l.id); }) + '</select></label>');
   var cats = [['all', 'All']].concat(invD().categories.map(function (c) { return [c.id, c.name]; }));
   var h = '<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_390px] gap-4 items-start">';
   h += '<div class="' + UI.card + ' overflow-hidden min-w-0"><div class="card-head px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2">' +
@@ -387,7 +467,7 @@ function invCartQty(prodId) { var l = invCart.lines.filter(function (x) { return
 function invCartAdd(prodId) {
   if (!invGuard('sell')) return;
   var avail = invQty(invPosLocation(), prodId), l = invCart.lines.filter(function (x) { return x.prodId === prodId; })[0];
-  if ((l ? l.qty : 0) + 1 > avail) { toast('No more ' + invProd(prodId).name + ' at this location.', 'red'); return; }
+  if ((l ? l.qty : 0) + 1 > avail) { toast('No more ' + invProd(prodId).name + ' in this stock.', 'red'); return; }
   if (l) l.qty++; else invCart.lines.push({ prodId: prodId, qty: 1 });
   invPaintPosGrid(); invPaintCart();
 }
@@ -536,7 +616,7 @@ function invPaintSales() {
   var total = rows.reduce(function (a, s) { return a + invSaleNet(s); }, 0), shown = rows.slice(0, 200);
   var h = '<div class="px-4 py-2 text-[12px] text-slate-500 border-b border-slate-100 dark:border-slate-800">' + rows.length + ' receipt' + (rows.length === 1 ? '' : 's') + ' · ' + invMoney(total) + ' after returns' + (rows.length > shown.length ? ' · showing the latest ' + shown.length : '') + '</div>';
   h += '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>' +
-    '<th class="' + INV_TH + ' !pl-4">Receipt</th><th class="' + INV_TH + '">Customer</th><th class="' + INV_TH + ' hidden lg:table-cell">Items</th><th class="' + INV_TH + ' hidden md:table-cell">Location</th><th class="' + INV_TH + ' hidden xl:table-cell">Cashier</th><th class="' + INV_TH + '">Status</th><th class="' + INV_TH + ' text-right !pr-4">Total</th></tr></thead><tbody>';
+    '<th class="' + INV_TH + ' !pl-4">Receipt</th><th class="' + INV_TH + '">Customer</th><th class="' + INV_TH + ' hidden lg:table-cell">Items</th><th class="' + INV_TH + ' hidden md:table-cell">Account</th><th class="' + INV_TH + ' hidden xl:table-cell">Cashier</th><th class="' + INV_TH + '">Status</th><th class="' + INV_TH + ' text-right !pr-4">Total</th></tr></thead><tbody>';
   shown.forEach(function (s) {
     h += '<tr onclick="invOpenSale(\'' + s.id + '\')" class="' + INV_TR + '"><td class="pl-4 pr-3 py-2.5 whitespace-nowrap"><div class="font-mono text-[12.5px]">' + esc(s.no) + '</div><div class="text-[12px] text-slate-500">' + invWhen(s.at) + '</div></td>' +
       '<td class="px-3 py-2.5">' + esc(s.customer) + '</td><td class="px-3 py-2.5 hidden lg:table-cell text-slate-600 dark:text-slate-300 max-w-[280px] truncate">' + esc(invItemsText(s.lines)) + '</td>' +
@@ -550,7 +630,7 @@ function invPaintSales() {
 var invOpenDoc = null;
 function invRepaintDoc() {
   if (!invOpenDoc || !drawerIsOpen()) { invOpenDoc = null; return; }
-  var parts = invOpenDoc.kind === 'sale' ? invSaleParts(invOpenDoc.id) : invOpenDoc.kind === 'tr' ? invTransferParts(invOpenDoc.id) : invOpenDoc.kind === 'is' ? invIssueParts(invOpenDoc.id) : invOpenDoc.kind === 'prod' ? invProductParts(invOpenDoc.id) : null;
+  var parts = invOpenDoc.kind === 'sale' ? invSaleParts(invOpenDoc.id) : invOpenDoc.kind === 'is' ? invIssueParts(invOpenDoc.id) : invOpenDoc.kind === 'prod' ? invProductParts(invOpenDoc.id) : null;
   if (parts) paintDrawer.apply(null, parts);
 }
 function invDocHead(title, sub, status, buttons) {
@@ -643,29 +723,29 @@ function invRenderStock() {
 }
 function invPaintStock() {
   var el = document.getElementById('invStockTable'); if (!el) return;
-  var locs = invFilter.loc === 'all' ? invD().locations : [invLoc(invFilter.loc)];
+  var locs = invScopeLocs(), reoCls = locs.length > 2 ? '2xl:table-cell' : 'md:table-cell';
   var rows = invD().products.filter(function (p) {
     if (invFilter.cat !== 'all' && p.catId !== invFilter.cat) return false;
     if (invFilter.low && !(p.active && invIsLow(p))) return false;
     return invMatch(invFilter.q, p.name + ' ' + p.sku + ' ' + p.supplier + ' ' + invCat(p.catId).name);
   }).sort(function (a, b) { return invCat(a.catId).name.localeCompare(invCat(b.catId).name) || a.name.localeCompare(b.name); });
   if (!rows.length) { el.innerHTML = invEmpty(invFilter.low ? 'Nothing is low on stock.' : 'No products match.'); return; }
-  var h = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr><th class="' + INV_TH + ' !pl-4">Product</th><th class="' + INV_TH + ' hidden lg:table-cell">Category</th>' +
-    locs.map(function (l) { return '<th class="' + INV_TH + ' text-right">' + esc(l.name.replace(/ store$/, '')) + '</th>'; }).join('') +
-    (locs.length > 1 ? '<th class="' + INV_TH + ' text-right">Total</th>' : '') + '<th class="' + INV_TH + ' text-right hidden md:table-cell">Reorder at</th><th class="' + INV_TH + ' text-right hidden xl:table-cell !pr-4">Value at cost</th></tr></thead><tbody>';
+  var h = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr><th class="' + INV_TH + ' !pl-4">Product</th><th class="' + INV_TH + ' hidden 2xl:table-cell">Category</th>' +
+    locs.map(function (l) { return '<th class="' + INV_TH + ' text-right whitespace-nowrap" title="' + esc(invLocName(l.id)) + '">' + esc(invHolder(l.id)) + '</th>'; }).join('') +
+    (locs.length > 1 ? '<th class="' + INV_TH + ' text-right">Total</th>' : '') + '<th class="' + INV_TH + ' text-right hidden ' + reoCls + '">Reorder at</th><th class="' + INV_TH + ' text-right hidden xl:table-cell !pr-4">Value at cost</th></tr></thead><tbody>';
   var lastCat = null, sum = 0;
   rows.forEach(function (p) {
     if (p.catId !== lastCat) { lastCat = p.catId; h += '<tr><td colspan="' + (locs.length + 5) + '" class="px-4 py-1.5 bg-slate-50 dark:bg-slate-800/50 text-[11.5px] font-semibold uppercase tracking-[.06em] text-slate-500">' + esc(invCat(p.catId).name) + '</td></tr>'; }
     var tot = 0;
     h += '<tr onclick="invOpenProduct(\'' + p.id + '\')" class="' + INV_TR + (p.active ? '' : ' opacity-50') + '"><td class="pl-4 pr-3 py-2.5"><div class="font-medium truncate max-w-[300px]">' + esc(p.name) + '</div><div class="text-[12px] text-slate-500"><span class="font-mono">' + esc(p.sku) + '</span>' + (p.active ? '' : ' · Disabled') + '</div></td>' +
-      '<td class="px-3 py-2.5 hidden lg:table-cell text-slate-600 dark:text-slate-300 whitespace-nowrap">' + esc(invCat(p.catId).name) + '</td>' +
+      '<td class="px-3 py-2.5 hidden 2xl:table-cell text-slate-600 dark:text-slate-300 whitespace-nowrap">' + esc(invCat(p.catId).name) + '</td>' +
       locs.map(function (l) { var q = invQty(l.id, p.id); tot += q; var lo = q <= invReorder(p); return '<td class="px-3 py-2.5 text-right tabular-nums ' + (q === 0 ? 'text-red-600 dark:text-red-400 font-semibold' : lo ? 'text-amber-600 dark:text-amber-400 font-semibold' : '') + '">' + q + '</td>'; }).join('');
     sum += tot * p.cost;
     if (locs.length > 1) h += '<td class="px-3 py-2.5 text-right tabular-nums font-semibold">' + tot + '</td>';
-    h += '<td class="px-3 py-2.5 text-right tabular-nums text-slate-500 hidden md:table-cell">' + invReorder(p) + '</td><td class="px-3 py-2.5 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300 hidden xl:table-cell">' + invMoney(tot * p.cost) + '</td></tr>';
+    h += '<td class="px-3 py-2.5 text-right tabular-nums text-slate-500 hidden ' + reoCls + '">' + invReorder(p) + '</td><td class="px-3 py-2.5 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300 hidden xl:table-cell">' + invMoney(tot * p.cost) + '</td></tr>';
   });
   h += '</tbody></table></div><div class="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 text-[12.5px] text-slate-500 flex flex-wrap gap-x-4 gap-y-1"><span>' + rows.length + ' product' + (rows.length === 1 ? '' : 's') + '</span><span>Value at cost ' + invMoney(sum) + '</span>' +
-    '<span class="flex items-center gap-1.5">' + statusDot('amber') + 'At or below reorder level, per location</span><span class="flex items-center gap-1.5">' + statusDot('red') + 'Out of stock</span></div>';
+    '<span class="flex items-center gap-1.5">' + statusDot('amber') + 'At or below reorder level, per account</span><span class="flex items-center gap-1.5">' + statusDot('red') + 'Out of stock</span></div>';
   el.innerHTML = h;
 }
 function invOpenProduct(id) { invOpenDoc = { kind: 'prod', id: id }; openDrawer.apply(null, invProductParts(id)); }
@@ -678,9 +758,9 @@ function invProductParts(id) {
   body += '<div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800"><div class="text-[13px] font-semibold mb-2">On hand</div>';
   invD().locations.forEach(function (l) {
     var q = invQty(l.id, p.id), lo = q <= invReorder(p);
-    body += '<div class="flex items-center justify-between py-1.5 text-[13px]"><span class="flex items-center gap-2">' + icon(l.kind === 'warehouse' ? 'building' : 'pin', 'text-slate-400') + esc(l.name) + '</span><span class="tabular-nums font-semibold ' + (q === 0 ? 'text-red-600' : lo ? 'text-amber-600' : '') + '">' + q + '</span></div>';
+    body += '<div class="flex items-center justify-between py-1.5 text-[13px]"><span class="flex items-center gap-2">' + icon('user', 'text-slate-400') + esc(invLocName(l.id)) + '</span><span class="tabular-nums font-semibold ' + (q === 0 ? 'text-red-600' : lo ? 'text-amber-600' : '') + '">' + q + '</span></div>';
   });
-  body += '<div class="text-[12px] text-slate-500 mt-1">Reorder when a location has ' + invReorder(p) + ' or fewer.</div></div>';
+  body += '<div class="text-[12px] text-slate-500 mt-1">Reorder when an account has ' + invReorder(p) + ' or fewer.</div></div>';
   var mv = invMoves().filter(function (m) { return m.prodId === p.id; }).slice(0, 12);
   body += '<div class="py-3"><div class="px-5 text-[13px] font-semibold mb-1">Recent movements</div>';
   if (!mv.length) body += '<div class="px-5 text-[13px] text-slate-500 py-2">No movements yet.</div>';
@@ -727,8 +807,12 @@ function invReadLines(capLoc) {
   }
   return out;
 }
-function invLocOptions(sel, filter) { return invD().locations.filter(filter || function () { return true; }).map(function (l) { return '<option value="' + l.id + '"' + (l.id === sel ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join(''); }
-function invDefaultLoc(kind) { if (invFilter.loc !== 'all') return invFilter.loc; var l = invD().locations.filter(function (x) { return x.kind === kind; })[0]; return (l || invD().locations[0]).id; }
+function invLocOptions(sel, filter) { return invAccOptions(sel, invMyLocs().filter(filter || function () { return true; })); }
+function invDefaultLoc() {
+  if (!invSeesAll()) return invMyAccId();
+  if (invFilter.loc !== 'all') return invFilter.loc;
+  return invMyAccId() || invD().locations[0].id;
+}
 
 /* Receive a supplier delivery (the PHP "Add stocks" with a DR number) */
 function invOpenDelivery(prodId) {
@@ -736,7 +820,7 @@ function invOpenDelivery(prodId) {
   invFormLines = [{ prodId: prodId || '', qty: 1, cost: prodId ? invProd(prodId).cost : null }];
   var sup = prodId ? invProd(prodId).supplier : '';
   var suppliers = {}; invD().products.forEach(function (p) { suppliers[p.supplier] = 1; });
-  var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"><div><label class="' + LABEL + '">Receive into</label><select id="invDlLoc" class="' + FIELD + '">' + invLocOptions(invDefaultLoc('warehouse')) + '</select></div>' +
+  var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"><div><label class="' + LABEL + '">Receive into</label><select id="invDlLoc" class="' + FIELD + '">' + invLocOptions(invDefaultLoc()) + '</select></div>' +
     '<div><label class="' + LABEL + '">Delivery receipt no.</label><input id="invDlNo" placeholder="Supplier DR number" class="' + FIELD + '"></div>' +
     '<div class="sm:col-span-2"><label class="' + LABEL + '">Supplier</label><input id="invDlSup" list="invSupList" value="' + esc(sup) + '" class="' + FIELD + '"><datalist id="invSupList">' + Object.keys(suppliers).map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist></div></div>' +
     '<div class="' + LABEL + '">Products, quantity and unit cost</div>' + invLineEditor({ cost: true });
@@ -756,8 +840,8 @@ function invSaveDelivery() {
 /* Count adjustment after a physical count */
 function invOpenAdjust(prodId) {
   if (!invGuard('stock')) return;
-  var loc = invDefaultLoc('store');
-  var body = '<div class="space-y-3"><div><label class="' + LABEL + '">Location</label><select id="invAdjLoc" onchange="invAdjHint()" class="' + FIELD + '">' + invLocOptions(loc) + '</select></div>' +
+  var loc = invDefaultLoc();
+  var body = '<div class="space-y-3"><div><label class="' + LABEL + '">Account</label><select id="invAdjLoc" onchange="invAdjHint()" class="' + FIELD + '">' + invLocOptions(loc) + '</select></div>' +
     '<div><label class="' + LABEL + '">Product</label><select id="invAdjProd" onchange="invAdjHint()" class="' + FIELD + '"><option value="">Choose a product</option>' + invD().products.map(function (p) { return '<option value="' + p.id + '"' + (p.id === prodId ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></div>' +
     '<div class="grid grid-cols-2 gap-3"><div><label class="' + LABEL + '">Counted on the shelf</label><input id="invAdjQty" type="number" min="0" class="' + FIELD + ' tabular-nums"></div><div><label class="' + LABEL + '">In the system</label><div id="invAdjHint" class="h-9 flex items-center text-[13.5px] tabular-nums text-slate-500">—</div></div></div>' +
     '<div><label class="' + LABEL + '">Reason</label><input id="invAdjWhy" placeholder="Monthly count, found in back room…" class="' + FIELD + '"></div></div>';
@@ -821,7 +905,7 @@ function invOpenProductForm(id) {
   var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + f('Product name', 'invPfName', p.name, '', ' class="sm:col-span-2"') + f('SKU', 'invPfSku', p.sku) +
     '<div><label class="' + LABEL + '">Category</label><select id="invPfCat" class="' + FIELD + '">' + invD().categories.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.catId ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
     f('Supplier', 'invPfSup', p.supplier, '', ' class="sm:col-span-2"') + f('Cost (₱)', 'invPfCost', p.cost, 'number') + f('Selling price (₱, VAT included)', 'invPfPrice', p.price, 'number') +
-    f('Reorder at (per location)', 'invPfReorder', p.reorder, 'number') + '</div>';
+    f('Reorder at (per account)', 'invPfReorder', p.reorder, 'number') + '</div>';
   openDialog(id ? 'Edit ' + p.name : 'Add product', body, dialogButtons(id ? 'Save' : 'Add product', "invSaveProduct('" + (id || '') + "')"), true);
 }
 function invSaveProduct(id) {
@@ -875,38 +959,49 @@ function invSaveSettings() {
   addLog('UPDATE', 'Settings', '', 'Inventory receipt and tax settings'); closeDialog(); invSave('Saved.');
 }
 
-/* ---------- Transfers (the PHP stock requests) ---------- */
+/* ---------- Transfers (the PHP stock requests) ----------
+   Stock moves between people's accounts, in the same branch or across
+   branches. The person asked (or an admin) approves and decides how many
+   to send; the stock leaves their account then. The person who asked can
+   change or cancel the request until it is approved, and marks it received
+   when it arrives, which adds it to their account. */
 function invScopedTransfers() { return invD().transfers.filter(function (t) { return invInScope(t.fromLocId) || invInScope(t.toLocId); }); }
+function invAccCell(id) {
+  var me = invMyAccId() === id;
+  return '<div class="font-medium whitespace-nowrap">' + esc(invHolder(id)) + (me ? ' <span class="text-slate-400 font-normal">(you)</span>' : '') + '</div><div class="text-[12px] text-slate-500 whitespace-nowrap">' + esc(invAccBranch(id) || '—') + '</div>';
+}
 function invRenderTransfers() {
   invActions(invCan('move') ? invBtn('Request stock', 'invOpenTransferForm()', 'plus', true) : '');
   var all = invScopedTransfers(), c = { all: all.length };
   all.forEach(function (t) { c[t.status] = (c[t.status] || 0) + 1; });
   var h = '<div class="' + UI.card + ' overflow-hidden"><div class="card-head px-3 py-2.5 border-b border-slate-200 dark:border-slate-800">' +
     invTabs('trTab', [['pending', 'Needs approval'], ['approved', 'In transit'], ['received', 'Received'], ['denied', 'Denied'], ['all', 'All']], c) + '</div><div id="invTrTable"></div></div>';
-  h = demoNote('A location asks another for stock. The location giving it approves (and can send less), the stock leaves when approved, and it lands when the requester marks it received.') + h;
+  h = demoNote('Each person holds their own stock. Ask anyone, in your branch or another, for stock. The person you ask approves and can change how many to send; it leaves their stock then, and lands in yours when you mark it received.') + h;
   document.getElementById('contentInner').innerHTML = h;
-  var rows = all.filter(function (t) { return invFilter.trTab === 'all' || t.status === invFilter.trTab; }).sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
+  var rows = all.filter(function (t) { return invFilter.trTab === 'all' || t.status === invFilter.trTab || (invFilter.trTab === 'denied' && t.status === 'cancelled'); }).sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt); });
   var el = document.getElementById('invTrTable');
   if (!rows.length) { el.innerHTML = invEmpty('Nothing here.'); return; }
-  var tbl = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr><th class="' + INV_TH + ' !pl-4">Request</th><th class="' + INV_TH + '">From → to</th><th class="' + INV_TH + ' hidden lg:table-cell">Items</th><th class="' + INV_TH + ' hidden md:table-cell">Asked by</th><th class="' + INV_TH + ' !pr-4">Status</th></tr></thead><tbody>';
+  var tbl = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr><th class="' + INV_TH + ' !pl-4">Request</th><th class="' + INV_TH + '">From</th><th class="' + INV_TH + '">To</th><th class="' + INV_TH + ' hidden xl:table-cell">Items</th><th class="' + INV_TH + ' !pr-4">Status</th></tr></thead><tbody>';
   rows.forEach(function (t) {
-    var st = INV_TR_STATUS[t.status];
+    var st = INV_TR_STATUS[t.status], mode = invTrMode(t);
+    var me = invMyAccId(), yours = mode === 'give' && me === t.fromLocId ? 'Waiting on you' : mode === 'receive' && me === t.toLocId ? 'Mark it received' : '';
     tbl += '<tr onclick="invOpenTransfer(\'' + t.id + '\')" class="' + INV_TR + '"><td class="pl-4 pr-3 py-2.5 whitespace-nowrap"><div class="font-mono text-[12.5px]">' + esc(t.no) + '</div><div class="text-[12px] text-slate-500">' + invWhen(t.createdAt) + '</div></td>' +
-      '<td class="px-3 py-2.5 whitespace-nowrap">' + esc(invLocName(t.fromLocId)) + ' <span class="text-slate-400">→</span> ' + esc(invLocName(t.toLocId)) + '</td>' +
-      '<td class="px-3 py-2.5 hidden lg:table-cell text-slate-600 dark:text-slate-300 max-w-[300px] truncate">' + esc(invItemsText(t.lines)) + '</td><td class="px-3 py-2.5 hidden md:table-cell whitespace-nowrap text-slate-600 dark:text-slate-300">' + esc(t.requestedBy) + '</td>' +
-      '<td class="px-3 py-2.5 pr-4 whitespace-nowrap">' + statusDot(st.color, st.label) + '</td></tr>';
+      '<td class="px-3 py-2.5">' + invAccCell(t.fromLocId) + '</td><td class="px-3 py-2.5">' + invAccCell(t.toLocId) + '</td>' +
+      '<td class="px-3 py-2.5 hidden xl:table-cell text-slate-600 dark:text-slate-300 max-w-[300px] truncate">' + esc(invItemsText(t.lines)) + '</td>' +
+      '<td class="px-3 py-2.5 pr-4 whitespace-nowrap">' + statusDot(st.color, st.label) + (yours ? '<div class="text-[12px] font-medium text-blue-700 dark:text-blue-300 mt-0.5">' + yours + '</div>' : '') + '</td></tr>';
   });
   el.innerHTML = tbl + '</tbody></table></div>';
 }
 function invOpenTransferForm(prodId) {
   if (!invGuard('move')) return;
   if (drawerIsOpen()) closeDrawer();
-  var to = invFilter.loc !== 'all' ? invFilter.loc : (invStores()[0] || invD().locations[0]).id;
-  var from = (invD().locations.filter(function (l) { return l.id !== to && l.kind === 'warehouse'; })[0] || invD().locations.filter(function (l) { return l.id !== to; })[0]).id;
+  var L = invD().locations, mine = invMyAccId();
+  var to = invSeesAll() ? (invFilter.loc !== 'all' ? invFilter.loc : (mine || L[0].id)) : mine;
+  var from = (L.filter(function (l) { return l.id !== to; })[0] || L[0]).id;
   invFormLines = [{ prodId: prodId || '', qty: 1 }];
-  var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"><div><label class="' + LABEL + '">Stock needed at</label><select id="invTrTo" class="' + FIELD + '">' + invLocOptions(to) + '</select></div>' +
-    '<div><label class="' + LABEL + '">Ask</label><select id="invTrFrom" onchange="invPaintLines()" class="' + FIELD + '">' + invLocOptions(from) + '</select></div></div>' +
-    '<div class="' + LABEL + '">Products and quantity (stock shown is at the location you are asking)</div>' + invLineEditor({ capLoc: 'invTrFrom' }) +
+  var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"><div><label class="' + LABEL + '">Stock for</label><select id="invTrTo" class="' + FIELD + '">' + invLocOptions(to) + '</select></div>' +
+    '<div><label class="' + LABEL + '">Ask</label><select id="invTrFrom" onchange="invPaintLines()" class="' + FIELD + '">' + invAccOptions(from) + '</select></div></div>' +
+    '<div class="' + LABEL + '">Products and quantity (stock shown is what the person you ask has)</div>' + invLineEditor({ capLoc: 'invTrFrom' }) +
     '<div class="mt-3"><label class="' + LABEL + '">Note</label><input id="invTrNote" placeholder="Optional" class="' + FIELD + '"></div>';
   openDialog('Request stock', body, dialogButtons('Send request', 'invSaveTransfer()'), true);
   invPaintLines();
@@ -914,67 +1009,130 @@ function invOpenTransferForm(prodId) {
 function invSaveTransfer() {
   if (!invGuard('move')) return;
   var from = val('invTrFrom'), to = val('invTrTo');
-  if (from === to) { toast('Pick two different locations.', 'red'); return; }
+  if (from === to) { toast('Pick someone else to ask.', 'red'); return; }
+  if (!invHolds(to)) { toast('You can only ask for stock for your own account.', 'red'); return; }
   var lines = invReadLines(); if (!lines) return;
   var t = { id: uid(), no: invNo('tr', 'TR'), fromLocId: from, toLocId: to, lines: lines.map(function (l) { return { prodId: l.prodId, qty: l.qty, given: 0 }; }), status: 'pending', note: val('invTrNote'), requestedBy: invMe(), createdAt: new Date().toISOString() };
   invD().transfers.push(t);
   addLog('CREATE', 'Transfer', t.id, t.no + ': ' + invLocName(to) + ' asks ' + invLocName(from) + ' for ' + invItemsText(t.lines));
-  closeDialog(); invFilter.trTab = 'pending'; invSave('Request ' + t.no + ' sent to ' + invLocName(from) + '.');
+  closeDialog(); invFilter.trTab = 'pending'; invSave('Request ' + t.no + ' sent to ' + invHolder(from) + '.');
 }
-function invOpenTransfer(id) { invOpenDoc = { kind: 'tr', id: id }; openDrawer.apply(null, invTransferParts(id)); }
-function invTransferParts(id) {
-  var t = invFind(invD().transfers, id); if (!t) return ['', '', ''];
-  var st = INV_TR_STATUS[t.status];
-  var btns = !invCan('move') ? '' : t.status === 'pending' ? invBtn('Approve and send', "invOpenApprove('" + t.id + "')", 'check', true) + invBtn('Deny', "invDenyTransfer('" + t.id + "')", 'x') :
-    t.status === 'approved' ? invBtn('Mark received', "invReceiveTransfer('" + t.id + "')", 'check', true) : '';
-  var head = invDocHead(esc(t.no) + ' · ' + esc(invLocName(t.fromLocId)) + ' → ' + esc(invLocName(t.toLocId)), 'Asked by ' + esc(t.requestedBy) + ' · ' + invWhen(t.createdAt), statusDot(st.color, st.label), btns);
-  var body = (t.note ? '<div class="px-5 py-3 text-[13px] border-b border-slate-200 dark:border-slate-800"><span class="text-slate-500">Note:</span> ' + esc(t.note) + '</div>' : '') + '<div class="py-2">' + invLinesTable(t.lines, [
-    { label: 'Asked', cell: function (l) { return l.qty; } },
-    { label: t.status === 'pending' ? 'On hand there' : 'Sent', cell: function (l) { return t.status === 'pending' ? invQty(t.fromLocId, l.prodId) : (l.given < l.qty && t.status !== 'denied' ? '<span class="text-amber-600">' + l.given + '</span>' : l.given); } }
-  ]) + '</div><div class="px-5 py-3 text-[12.5px] text-slate-500 space-y-1">';
-  if (t.decidedAt) body += '<div>' + (t.status === 'denied' ? 'Denied' : 'Approved') + ' by ' + esc(t.decidedBy) + ', ' + invWhen(t.decidedAt) + '</div>';
-  if (t.receivedAt) body += '<div>Received by ' + esc(t.receivedBy || t.requestedBy) + ', ' + invWhen(t.receivedAt) + '</div>';
-  return [head, body + '</div>', ''];
+/* What the signed-in person can do with a transfer:
+   give (the one asked approves), ask (the requester edits), receive, or view. */
+function invTrMode(t) {
+  if (!invCan('move')) return 'view';
+  if (t.status === 'pending') { if (invHolds(t.fromLocId)) return 'give'; if (invHolds(t.toLocId)) return 'ask'; }
+  if (t.status === 'approved' && invHolds(t.toLocId)) return 'receive';
+  return 'view';
 }
-function invOpenApprove(id) {
-  if (!invGuard('move')) return;
-  var t = invFind(invD().transfers, id);
-  var body = '<div class="text-[13px] text-slate-500 mb-3">Stock leaves ' + esc(invLocName(t.fromLocId)) + ' now and arrives at ' + esc(invLocName(t.toLocId)) + ' when they mark it received. You can send less than asked.</div><div class="space-y-2">' +
-    t.lines.map(function (l, i) {
-      var have = invQty(t.fromLocId, l.prodId), give = Math.min(l.qty, have);
-      return '<div class="flex items-center gap-3"><div class="flex-1 min-w-0"><div class="text-[13px] truncate">' + esc(invProd(l.prodId).name) + '</div><div class="text-[11.5px] text-slate-500">Asked ' + l.qty + ' · ' + have + ' on hand</div></div>' +
-        '<input id="invGive' + i + '" type="number" min="0" max="' + have + '" value="' + give + '" class="' + FIELD + ' !w-20 text-right tabular-nums" aria-label="Quantity to send"></div>';
-    }).join('') + '</div>';
-  openDialog('Approve ' + t.no, body, dialogButtons('Approve and send', "invSaveApprove('" + id + "')"));
+function invTrParty(id, role) {
+  var l = invLoc(id);
+  return '<div class="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2.5"><div class="text-[11px] font-semibold uppercase tracking-[.06em] text-slate-500 mb-1.5">' + role + '</div>' +
+    '<div class="flex items-center gap-2.5 min-w-0">' + avatar(invHolder(id), 30) + '<div class="min-w-0"><div class="text-[13.5px] font-semibold truncate">' + esc(invHolder(id)) + (invMyAccId() === id ? ' <span class="font-normal text-slate-400">(you)</span>' : '') + '</div>' +
+    '<div class="text-[12px] text-slate-500 truncate">' + esc(invAccBranch(id) || 'No branch') + '</div></div></div></div>';
+}
+function invOpenTransfer(id) {
+  var t = invFind(invD().transfers, id); if (!t) return;
+  if (drawerIsOpen()) closeDrawer();
+  invOpenDoc = null;
+  var mode = invTrMode(t), st = INV_TR_STATUS[t.status], NUM = 'px-3 py-2.5 text-right tabular-nums whitespace-nowrap';
+  var me = invMyAccId(), giverMe = me === t.fromLocId, askerMe = me === t.toLocId, first = function (id) { return esc(invHolder(id).split(' ')[0]); };
+  var inp = function (i, v, max) { return '<input id="invTq' + i + '" type="number" min="0"' + (max != null ? ' max="' + max + '"' : '') + ' value="' + v + '" oninput="invTrTotal()" class="' + FIELD + ' !w-20 !h-8 !py-0 text-right tabular-nums ml-auto" aria-label="Quantity">'; };
+  var cols = mode === 'give' ? ['Asked', giverMe ? 'You have' : first(t.fromLocId) + ' has', 'Send'] : mode === 'ask' ? [first(t.fromLocId) + ' has', 'Ask for'] : ['Asked', 'Sent'];
+  var body = '<div class="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3 mb-4">' + invTrParty(t.fromLocId, 'Sends') +
+    '<div class="hidden sm:grid place-items-center text-slate-400">' + icon('swap') + '</div>' + invTrParty(t.toLocId, 'Asked for it') + '</div>' +
+    '<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] mb-3">' + statusDot(st.color, st.label) + '<span class="text-slate-500">Asked by ' + esc(t.requestedBy) + ' · ' + invWhen(t.createdAt) + '</span></div>' +
+    (t.note ? '<div class="text-[13px] rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2 mb-3"><span class="text-slate-500">Note:</span> ' + esc(t.note) + '</div>' : '') +
+    '<div class="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden"><table class="w-full text-[13px]"><thead class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800"><tr><th class="' + INV_TH + ' !pl-4">Product</th>' +
+    cols.map(function (c) { return '<th class="' + INV_TH + ' text-right">' + c + '</th>'; }).join('') + '</tr></thead><tbody>';
+  t.lines.forEach(function (l, i) {
+    var p = invProd(l.prodId), have = invQty(t.fromLocId, l.prodId);
+    body += '<tr class="border-b border-slate-100 dark:border-slate-800/70 last:border-0"><td class="pl-4 pr-3 py-2.5"><div class="font-medium">' + esc(p.name) + '</div><div class="text-[12px] text-slate-500 font-mono">' + esc(p.sku) + '</div></td>';
+    if (mode === 'give') body += '<td class="' + NUM + '">' + l.qty + '</td><td class="' + NUM + (have < l.qty ? ' text-amber-600' : '') + '">' + have + '</td><td class="px-3 py-2 pr-4">' + inp(i, Math.min(l.qty, have), have) + '</td>';
+    else if (mode === 'ask') body += '<td class="' + NUM + '">' + have + '</td><td class="px-3 py-2 pr-4">' + inp(i, l.qty) + '</td>';
+    else body += '<td class="' + NUM + '">' + l.qty + '</td><td class="' + NUM + ' pr-4">' + (t.status === 'pending' || t.status === 'denied' || t.status === 'cancelled' ? '<span class="text-slate-400">—</span>' : l.given < l.qty ? '<span class="text-amber-600">' + l.given + '</span>' : l.given) + '</td>';
+    body += '</tr>';
+  });
+  body += '</tbody></table></div>';
+  if (mode === 'give') body += '<div class="text-[12.5px] text-slate-500 mt-3">Change any quantity, or set it to 0 to leave a product out. What is sent leaves ' + (giverMe ? 'your stock' : esc(invHolder(t.fromLocId)) + '\'s stock') + ' now and lands in ' + esc(invHolder(t.toLocId)) + '\'s when they mark it received. <span id="invTrSum" class="font-medium text-slate-700 dark:text-slate-200"></span></div>';
+  if (mode === 'ask') body += '<div class="text-[12.5px] text-slate-500 mt-3">You can change the quantities until ' + esc(invHolder(t.fromLocId)) + ' approves. Set one to 0 to drop it. <span id="invTrSum" class="font-medium text-slate-700 dark:text-slate-200"></span></div>';
+  var hist = [];
+  if (t.editedAt) hist.push('Changed by ' + esc(t.editedBy) + ', ' + invWhen(t.editedAt));
+  if (t.decidedAt) hist.push((t.status === 'denied' ? 'Denied' : t.status === 'cancelled' ? 'Cancelled' : 'Approved') + ' by ' + esc(t.decidedBy) + ', ' + invWhen(t.decidedAt));
+  if (t.receivedAt) hist.push('Received by ' + esc(t.receivedBy || t.requestedBy) + ', ' + invWhen(t.receivedAt));
+  if (hist.length) body += '<div class="text-[12.5px] text-slate-500 mt-3 space-y-0.5">' + hist.map(function (x) { return '<div>' + x + '</div>'; }).join('') + '</div>';
+  var B = function (label, fn, kind, left) { return '<button onclick="' + fn + '" class="' + UI.btn + ' ' + (kind === 'primary' ? UI.primary : UI.ghost) + ' !h-8 !px-3' + (kind === 'danger' ? ' !text-red-600 dark:!text-red-400' : '') + (left ? ' mr-auto' : '') + '">' + esc(label) + '</button>'; };
+  var foot = mode === 'give' ? B('Deny', "invDenyTransfer('" + t.id + "')", 'danger', true) + B('Close', 'closeDialog()') + B('Approve and send', "invSaveApprove('" + t.id + "')", 'primary') :
+    mode === 'ask' ? B('Cancel request', "invCancelTransfer('" + t.id + "')", 'danger', true) + B('Close', 'closeDialog()') + B('Save changes', "invSaveTransferEdit('" + t.id + "')", 'primary') :
+    mode === 'receive' ? B('Close', 'closeDialog()') + B('Mark received', "invReceiveTransfer('" + t.id + "')", 'primary') : B('Close', 'closeDialog()');
+  openDialog(t.no + ' · ' + (mode === 'give' ? (giverMe ? 'Request for you' : 'Request to ' + invHolder(t.fromLocId)) : mode === 'ask' && askerMe ? 'Your request' : 'Stock request'), body, foot, true);
+  invTrTotal();
+}
+function invTrTotal() {
+  var el = document.getElementById('invTrSum'); if (!el) return;
+  var n = 0, i = 0, f; while ((f = document.getElementById('invTq' + i))) { n += Math.max(0, Math.floor(Number(f.value) || 0)); i++; }
+  el.textContent = n + ' item' + (n === 1 ? '' : 's') + ' in all.';
+}
+function invTrReadQty(t, cap) {
+  var out = [];
+  for (var i = 0; i < t.lines.length; i++) {
+    var q = Math.max(0, Math.floor(Number(val('invTq' + i)) || 0));
+    if (cap) { var have = invQty(t.fromLocId, t.lines[i].prodId); if (q > have) { toast(invProd(t.lines[i].prodId).name + ': only ' + have + ' in ' + invHolder(t.fromLocId) + '\'s stock.', 'red'); return null; } }
+    out.push(q);
+  }
+  return out;
+}
+function invTrCheck(t, side, what) {
+  if (!t || t.status !== (what === 'receive' ? 'approved' : 'pending')) { toast('This request has already moved on.', 'red'); closeDialog(); renderInv(); return false; }
+  var loc = side === 'from' ? t.fromLocId : t.toLocId;
+  if (!invHolds(loc)) { toast('Only ' + invHolder(loc) + ' or an admin can ' + what + ' this.', 'red'); return false; }
+  return true;
 }
 function invSaveApprove(id) {
   if (!invGuard('move')) return;
-  var t = invFind(invD().transfers, id), total = 0;
-  for (var i = 0; i < t.lines.length; i++) {
-    var g = Math.max(0, Math.floor(Number(val('invGive' + i)) || 0)), have = invQty(t.fromLocId, t.lines[i].prodId);
-    if (g > have) { toast(invProd(t.lines[i].prodId).name + ': only ' + have + ' on hand.', 'red'); return; }
-    t.lines[i]._g = g; total += g;
-  }
+  var t = invFind(invD().transfers, id); if (!invTrCheck(t, 'from', 'approve')) return;
+  var q = invTrReadQty(t, true); if (!q) return;
+  var total = q.reduce(function (a, b) { return a + b; }, 0);
   if (!total) { toast('Send at least one item, or deny the request.', 'red'); return; }
-  t.lines.forEach(function (l) { l.given = l._g; delete l._g; invAddQty(t.fromLocId, l.prodId, -l.given); });
+  t.lines.forEach(function (l, i) { l.given = q[i]; invAddQty(t.fromLocId, l.prodId, -l.given); });
   t.status = 'approved'; t.decidedBy = invMe(); t.decidedAt = new Date().toISOString();
-  addLog('UPDATE', 'Transfer', t.id, t.no + ' approved, ' + total + ' item' + (total === 1 ? '' : 's') + ' sent to ' + invLocName(t.toLocId));
-  closeDialog(); invSave(t.no + ' approved. Stock is on its way.');
+  addLog('UPDATE', 'Transfer', t.id, t.no + ' approved, ' + total + ' item' + (total === 1 ? '' : 's') + ' sent from ' + invLocName(t.fromLocId) + ' to ' + invLocName(t.toLocId));
+  closeDialog(); invSave(t.no + ' approved. ' + total + ' item' + (total === 1 ? '' : 's') + ' on the way to ' + invHolder(t.toLocId) + '.');
+}
+function invSaveTransferEdit(id) {
+  if (!invGuard('move')) return;
+  var t = invFind(invD().transfers, id); if (!invTrCheck(t, 'to', 'change')) return;
+  var q = invTrReadQty(t, false); if (!q) return;
+  if (!q.some(function (x) { return x > 0; })) { toast('Ask for at least one item, or cancel the request.', 'red'); return; }
+  var was = invItemsText(t.lines);
+  t.lines = t.lines.map(function (l, i) { return { prodId: l.prodId, qty: q[i], given: 0 }; }).filter(function (l) { return l.qty > 0; });
+  t.editedBy = invMe(); t.editedAt = new Date().toISOString();
+  addLog('UPDATE', 'Transfer', t.id, t.no + ' changed: ' + was + ' → ' + invItemsText(t.lines));
+  closeDialog(); invSave(t.no + ' updated.');
+}
+async function invCancelTransfer(id) {
+  if (!invGuard('move')) return;
+  var t = invFind(invD().transfers, id); if (!invTrCheck(t, 'to', 'cancel')) return;
+  if (!(await confirmDialog('Cancel ' + t.no + '?', invHolder(t.fromLocId) + ' will no longer see it as waiting. No stock moves.', { danger: true, confirmText: 'Cancel request' }))) return;
+  t.status = 'cancelled'; t.decidedBy = invMe(); t.decidedAt = new Date().toISOString();
+  addLog('UPDATE', 'Transfer', t.id, t.no + ' cancelled');
+  closeDialog(); invSave(t.no + ' cancelled.');
 }
 async function invDenyTransfer(id) {
   if (!invGuard('move')) return;
-  var t = invFind(invD().transfers, id);
-  if (!(await confirmDialog('Deny ' + t.no + '?', invLocName(t.toLocId) + ' will see that the request was denied. No stock moves.', { danger: true, confirmText: 'Deny' }))) return;
+  var t = invFind(invD().transfers, id); if (!invTrCheck(t, 'from', 'deny')) return;
+  if (!(await confirmDialog('Deny ' + t.no + '?', invHolder(t.toLocId) + ' will see that the request was denied. No stock moves.', { danger: true, confirmText: 'Deny' }))) return;
   t.status = 'denied'; t.decidedBy = invMe(); t.decidedAt = new Date().toISOString();
-  addLog('UPDATE', 'Transfer', t.id, t.no + ' denied'); invSave(t.no + ' denied.');
+  addLog('UPDATE', 'Transfer', t.id, t.no + ' denied');
+  closeDialog(); invSave(t.no + ' denied.');
 }
 function invReceiveTransfer(id) {
   if (!invGuard('move')) return;
-  var t = invFind(invD().transfers, id);
+  var t = invFind(invD().transfers, id); if (!invTrCheck(t, 'to', 'receive')) return;
   t.lines.forEach(function (l) { invAddQty(t.toLocId, l.prodId, l.given); });
   t.status = 'received'; t.receivedAt = new Date().toISOString(); t.receivedBy = invMe();
-  addLog('UPDATE', 'Transfer', t.id, t.no + ' received at ' + invLocName(t.toLocId));
-  invSave(t.no + ' received. Stock added to ' + invLocName(t.toLocId) + '.');
+  addLog('UPDATE', 'Transfer', t.id, t.no + ' received by ' + invLocName(t.toLocId));
+  closeDialog(); invSave(t.no + ' received. Stock added to ' + invHolder(t.toLocId) + '.');
 }
 
 /* ---------- Issued to staff (the PHP "area" dispatch) ---------- */
@@ -1003,7 +1161,7 @@ function invOpenIssueForm() {
   if (!invGuard('move')) return;
   var staff = state.employees.filter(function (e) { return e.status !== 'archived' && e.status !== 'inactive'; });
   invFormLines = [{ prodId: '', qty: 1 }];
-  var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"><div><label class="' + LABEL + '">Take from</label><select id="invIsLoc" onchange="invPaintLines()" class="' + FIELD + '">' + invLocOptions(invDefaultLoc('warehouse')) + '</select></div>' +
+  var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"><div><label class="' + LABEL + '">Take from</label><select id="invIsLoc" onchange="invPaintLines()" class="' + FIELD + '">' + invLocOptions(invDefaultLoc()) + '</select></div>' +
     '<div><label class="' + LABEL + '">Issued to</label><input id="invIsStaff" list="invStaffList" placeholder="Name of the technician" class="' + FIELD + '"><datalist id="invStaffList">' + staff.map(function (e) { return '<option value="' + esc(e.name) + '">' + esc(e.position || '') + '</option>'; }).join('') + '</datalist></div>' +
     '<div class="sm:col-span-2"><label class="' + LABEL + '">Job or ticket</label><input id="invIsJob" placeholder="e.g. Fiber install, ACC-10012" class="' + FIELD + '"></div></div>' +
     '<div class="' + LABEL + '">Products and quantity</div>' + invLineEditor({ capLoc: 'invIsLoc' });
@@ -1066,7 +1224,7 @@ function invRenderDefects() {
   if (invFilter.defTab === 'removals') {
     h = demoNote('Stock that cannot be sold comes off the books only when an admin approves the removal.' + (isAdmin() ? '' : ' You can report it; an admin decides.')) + h;
     var rows = rem.sort(function (a, b) { return (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || b.at.localeCompare(a.at); });
-    tbl += '<th class="' + INV_TH + ' !pl-4">Removal</th><th class="' + INV_TH + '">Items</th><th class="' + INV_TH + ' hidden md:table-cell">Location</th><th class="' + INV_TH + ' hidden lg:table-cell">Reason</th><th class="' + INV_TH + '">Status</th><th class="' + INV_TH + ' text-right !pr-4"></th></tr></thead><tbody>';
+    tbl += '<th class="' + INV_TH + ' !pl-4">Removal</th><th class="' + INV_TH + '">Items</th><th class="' + INV_TH + ' hidden md:table-cell">Account</th><th class="' + INV_TH + ' hidden lg:table-cell">Reason</th><th class="' + INV_TH + '">Status</th><th class="' + INV_TH + ' text-right !pr-4"></th></tr></thead><tbody>';
     rows.forEach(function (x) {
       var st = x.status === 'pending' ? statusDot('amber', 'Waiting for admin') : x.status === 'approved' ? statusDot('emerald', 'Removed') : statusDot('slate', 'Denied');
       tbl += '<tr class="border-b border-slate-100 dark:border-slate-800/70 last:border-0"><td class="pl-4 pr-3 py-2.5 whitespace-nowrap"><div class="font-mono text-[12.5px]">' + esc(x.no) + '</div><div class="text-[12px] text-slate-500">' + invWhen(x.at) + ' · ' + esc(x.requestedBy) + '</div></td>' +
@@ -1094,7 +1252,7 @@ function invRenderDefects() {
 function invOpenRemovalForm() {
   if (!invGuard('move')) return;
   invFormLines = [{ prodId: '', qty: 1 }];
-  var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"><div><label class="' + LABEL + '">Location</label><select id="invRmLoc" onchange="invPaintLines()" class="' + FIELD + '">' + invLocOptions(invDefaultLoc('store')) + '</select></div>' +
+  var body = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"><div><label class="' + LABEL + '">Account</label><select id="invRmLoc" onchange="invPaintLines()" class="' + FIELD + '">' + invLocOptions(invDefaultLoc()) + '</select></div>' +
     '<div><label class="' + LABEL + '">Reason</label><select id="invRmWhy" class="' + FIELD + '">' + INV_REMOVAL_REASONS.map(function (r) { return '<option>' + r + '</option>'; }).join('') + '</select></div></div>' +
     '<div class="' + LABEL + '">Products and quantity</div>' + invLineEditor({ capLoc: 'invRmLoc' }) +
     '<div class="mt-3"><label class="' + LABEL + '">What happened</label><input id="invRmNote" placeholder="e.g. No power on unboxing" class="' + FIELD + '"></div>';
@@ -1125,7 +1283,7 @@ async function invDecideRemoval(id, ok) {
 }
 function invOpenSupplierReturn() {
   if (!invGuard('stock')) return;
-  var loc = invDefaultLoc('warehouse');
+  var loc = invDefaultLoc();
   var body = '<div class="space-y-3"><div><label class="' + LABEL + '">From</label><select id="invSrLoc" onchange="invSrHint()" class="' + FIELD + '">' + invLocOptions(loc) + '</select></div>' +
     '<div><label class="' + LABEL + '">Product</label><select id="invSrProd" onchange="document.getElementById(\'invSrSup\').value=invProd(this.value).supplier;invSrHint()" class="' + FIELD + '"><option value="">Choose a product</option>' + invActiveProducts().map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join('') + '</select></div>' +
     '<div class="grid grid-cols-2 gap-3"><div><label class="' + LABEL + '">Quantity <span id="invSrHint" class="text-slate-400 font-normal"></span></label><input id="invSrQty" type="number" min="1" value="1" class="' + FIELD + ' tabular-nums"></div><div><label class="' + LABEL + '">Supplier</label><input id="invSrSup" class="' + FIELD + '"></div></div>' +
@@ -1206,7 +1364,7 @@ function invPaintMoves() {
   });
   if (!rows.length) { el.innerHTML = invEmpty('No movements match.'); return; }
   var shown = rows.slice(0, invFilter.moveLimit);
-  var h = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr><th class="' + INV_TH + ' !pl-4">When</th><th class="' + INV_TH + '">Product</th><th class="' + INV_TH + '">What</th><th class="' + INV_TH + ' hidden md:table-cell">Location</th><th class="' + INV_TH + ' hidden lg:table-cell">By</th><th class="' + INV_TH + ' text-right !pr-4">Qty</th></tr></thead><tbody>';
+  var h = '<div class="overflow-x-auto"><table class="w-full text-[13px]"><thead class="border-b border-slate-200 dark:border-slate-800"><tr><th class="' + INV_TH + ' !pl-4">When</th><th class="' + INV_TH + '">Product</th><th class="' + INV_TH + '">What</th><th class="' + INV_TH + ' hidden md:table-cell">Account</th><th class="' + INV_TH + ' hidden lg:table-cell">By</th><th class="' + INV_TH + ' text-right !pr-4">Qty</th></tr></thead><tbody>';
   shown.forEach(function (m) {
     var p = invProd(m.prodId);
     h += '<tr ' + (m.open ? 'onclick="' + m.open + '" class="' + INV_TR + '"' : 'class="border-b border-slate-100 dark:border-slate-800/70 last:border-0"') + '><td class="pl-4 pr-3 py-2 whitespace-nowrap text-slate-600 dark:text-slate-300">' + invWhen(m.at) + '</td>' +
@@ -1223,10 +1381,11 @@ function invPaintMoves() {
 function invAttention() {
   if (!state.inv) return 0;
   var D = state.inv;
-  return D.transfers.filter(function (t) { return t.status === 'pending'; }).length + (isAdmin() ? D.removals.filter(function (x) { return x.status === 'pending'; }).length : 0);
+  return D.transfers.filter(function (t) { return (t.status === 'pending' && invHolds(t.fromLocId)) || (t.status === 'approved' && invHolds(t.toLocId)); }).length + (isAdmin() ? D.removals.filter(function (x) { return x.status === 'pending'; }).length : 0);
 }
 function refreshInvBadges() {
   if (!state.inv) return;
+  invScope();
   var D = state.inv;
   setBadge('invBadgeTransfers', D.transfers.filter(function (t) { return (t.status === 'pending' && invInScope(t.fromLocId)) || (t.status === 'approved' && invInScope(t.toLocId)); }).length);
   setBadge('invBadgeIssued', D.issues.filter(function (x) { return x.status === 'out' && invInScope(x.locId); }).length);
@@ -1238,7 +1397,7 @@ function invPaletteItems() {
   var out = [];
   if (invCan('sell')) out.push({ icon: '+', label: 'New sale', sub: 'Inventory', run: function () { goto('inv-pos'); } });
   if (invCan('stock')) out.push({ icon: '+', label: 'Receive delivery', sub: 'Inventory', run: function () { goto('inv-stock'); invOpenDelivery(); } });
-  if (invCan('move')) out.push({ icon: '+', label: 'Request stock from another location', sub: 'Inventory', run: function () { goto('inv-transfers'); invOpenTransferForm(); } },
+  if (invCan('move')) out.push({ icon: '+', label: 'Request stock from someone', sub: 'Inventory', run: function () { goto('inv-transfers'); invOpenTransferForm(); } },
     { icon: '+', label: 'Issue materials to a technician', sub: 'Inventory', run: function () { goto('inv-issued'); invOpenIssueForm(); } });
   out.push({ icon: '▤', label: 'Sales report', sub: 'Inventory', run: function () { goto('inv-sales'); invOpenSalesReport(); } });
   invD().products.forEach(function (p) {
@@ -1255,7 +1414,7 @@ function invPaletteItems() {
 var invReport = null;
 function invRangeDefaults() { var t = today(); return { from: t.slice(0, 8) + '01', to: t }; }
 function invInRange(iso, r) { var d = isoDay(iso); return d >= r.from && d <= r.to; }
-function invScopeLabel() { return invFilter.loc === 'all' ? 'All locations' : invLocName(invFilter.loc); }
+function invScopeLabel() { var b = invBranchCtx() !== 'all' ? getBranchById(invBranchCtx()) : null; return invFilter.loc === 'all' ? 'All accounts' + (b ? ', ' + b.name : '') : invLocName(invFilter.loc); }
 /* Ask for a date range (and an optional extra select), then run the report */
 function invAskRange(title, run, extra) {
   var r = invRangeDefaults();
@@ -1264,7 +1423,7 @@ function invAskRange(title, run, extra) {
     '<div class="flex flex-wrap gap-1.5 mt-3">' + [['Today', 0], ['Last 7 days', 6], ['Last 30 days', 29]].map(function (x) {
       return '<button type="button" onclick="document.getElementById(\'invRpFrom\').value=isoDay(addDays(new Date().toISOString(),-' + x[1] + '));document.getElementById(\'invRpTo\').value=today()" class="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-[12px] hover:bg-slate-50 dark:hover:bg-slate-800">' + x[0] + '</button>';
     }).join('') + '<button type="button" onclick="var t=today();document.getElementById(\'invRpFrom\').value=t.slice(0,8)+\'01\';document.getElementById(\'invRpTo\').value=t" class="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-[12px] hover:bg-slate-50 dark:hover:bg-slate-800">This month</button></div>' +
-    (extra || '') + '<div class="text-[12.5px] text-slate-500 mt-3">Location: ' + esc(invScopeLabel()) + ' (change it in the header).</div>';
+    (extra || '') + '<div class="text-[12.5px] text-slate-500 mt-3">Stock: ' + esc(invScopeLabel()) + (invSeesAll() ? ' (change it in the header)' : '') + '.</div>';
   invAskRun = run;
   openDialog(title, body, dialogButtons('Open report', 'invRunAsked()'));
 }
@@ -1356,7 +1515,7 @@ function invRunSalesReport(r) {
     rep.rows = Object.keys(days).sort().map(function (d) { var o = days[d]; return [d, o.n, o.gross, o.disc, o.ref, invR2(o.net), invVat(o.net).vat]; });
     rep.total = ['Total', sales.length, gross, disc, refunds, invR2(net), vat.vat];
   } else {
-    rep.cols = [{ h: 'Date', t: 'text' }, { h: 'OR no.', t: 'text' }, { h: 'Customer', t: 'text' }, { h: 'Location', t: 'text' }, { h: 'Cashier', t: 'text' }, { h: 'Items', t: 'int' }, { h: 'Discount', t: 'money' }, { h: 'Total', t: 'money' }, { h: 'Refunded', t: 'money' }, { h: 'Net', t: 'money' }];
+    rep.cols = [{ h: 'Date', t: 'text' }, { h: 'OR no.', t: 'text' }, { h: 'Customer', t: 'text' }, { h: 'Account', t: 'text' }, { h: 'Cashier', t: 'text' }, { h: 'Items', t: 'int' }, { h: 'Discount', t: 'money' }, { h: 'Total', t: 'money' }, { h: 'Refunded', t: 'money' }, { h: 'Net', t: 'money' }];
     rep.rows = sales.map(function (s) { return [invWhen(s.at), s.no, s.customer, invLocName(s.locId), s.cashier, s.lines.reduce(function (a, l) { return a + l.qty; }, 0), s.discount, s.total, s.refunded, invR2(invSaleNet(s))]; });
     rep.total = ['Total', '', '', '', '', rep.rows.reduce(function (a, x) { return a + x[5]; }, 0), disc, sum(function (s) { return s.total; }), refunds, invR2(net)];
   }
@@ -1364,7 +1523,7 @@ function invRunSalesReport(r) {
 }
 /* Stock: a count sheet with blank columns to write the physical count on */
 function invOpenStockReport() {
-  var locs = invFilter.loc === 'all' ? invD().locations : [invLoc(invFilter.loc)];
+  var locs = invScopeLocs();
   var rows = invD().products.filter(function (p) {
     if (invFilter.cat !== 'all' && p.catId !== invFilter.cat) return false;
     if (invFilter.low && !(p.active && invIsLow(p))) return false;
@@ -1386,7 +1545,7 @@ function invOpenStockReport() {
   });
   invShowReport({ title: single ? 'Stock count sheet' : 'Inventory report', sub: 'As of ' + invWhen(new Date().toISOString()), csv: 'stock-' + today(), cols: cols, rows: data,
     summary: [['Products', rows.length], ['Units on hand', units], ['Value at cost', invMoney(value)], ['Low stock', rows.filter(function (p) { return p.active && invIsLow(p); }).length]],
-    note: single ? 'Write the shelf count in Counted. Enter differences with Adjust count on the Stock page.' : 'Pick one location in the header to print a count sheet with blank Counted columns.' });
+    note: single ? 'Write the shelf count in Counted. Enter differences with Adjust count on the Stock page.' : 'Pick one account in the header to print a count sheet with blank Counted columns.' });
 }
 function invOpenPriceReport() {
   var full = invCan('stock'), rows = invD().products.filter(function (p) { return p.active; }).sort(function (a, b) { return invCat(a.catId).name.localeCompare(invCat(b.catId).name) || a.name.localeCompare(b.name); });
@@ -1405,7 +1564,7 @@ function invRunMovesReport(r) {
   var inQ = 0, outQ = 0; rows.forEach(function (m) { if (m.qty > 0) inQ += m.qty; else outQ -= m.qty; });
   invShowReport({ title: 'Stock movements', sub: invRangeLabel(r) + (r.extra !== 'all' ? ' · ' + INV_MOVE_KINDS[r.extra] : ''), csv: 'movements-' + r.from + '-to-' + r.to,
     summary: [['Movements', rows.length], ['Units in', '+' + inQ], ['Units out', '−' + outQ]],
-    cols: [{ h: 'When', t: 'text' }, { h: 'Ref', t: 'text' }, { h: 'SKU', t: 'text' }, { h: 'Product', t: 'text' }, { h: 'What', t: 'text' }, { h: 'Location', t: 'text' }, { h: 'By', t: 'text' }, { h: 'Qty', t: 'int' }],
+    cols: [{ h: 'When', t: 'text' }, { h: 'Ref', t: 'text' }, { h: 'SKU', t: 'text' }, { h: 'Product', t: 'text' }, { h: 'What', t: 'text' }, { h: 'Account', t: 'text' }, { h: 'By', t: 'text' }, { h: 'Qty', t: 'int' }],
     rows: rows.map(function (m) { var p = invProd(m.prodId); return [invWhen(m.at), m.ref, p.sku, p.name, m.label, invLocName(m.locId), m.by || '', (m.qty > 0 ? '+' : '') + m.qty]; }) });
 }
 /* Issued to staff: the PHP area report */
