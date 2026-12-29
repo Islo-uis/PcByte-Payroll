@@ -111,6 +111,7 @@ tbody tr { transition: background-color .08s ease; }
 .sys-tile.payroll { background: #0b54c4; }
 .sys-tile.tickets { background: #fc6609; }
 .sys-tile.isp { background: #00a4bd; }
+.sys-tile.inv { background: #6a78d1; }
 .sys-tile.portal { background: #516f90; }
 
 /* ---------- Side nav ---------- */

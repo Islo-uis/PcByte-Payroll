@@ -29,6 +29,7 @@ function refreshNavBadges() {
   if (dot) dot.classList.toggle('hidden', !(openAll.length + pendingLeaveRequests().length + pendingCashAdvanceRequests().length));
   if (typeof refreshTicketBadges === 'function') refreshTicketBadges();
   if (typeof refreshIspBadges === 'function') refreshIspBadges();
+  if (typeof refreshInvBadges === 'function') refreshInvBadges();
   if (typeof renderBottomNav === 'function') renderBottomNav();
 }
 

@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="theme.js?v=24"></script>
-<link rel="stylesheet" href="theme.css?v=24">
+<script src="theme.js?v=25"></script>
+<link rel="stylesheet" href="theme.css?v=25">
 <style>
   .table-scroll { -webkit-overflow-scrolling: touch; }
 </style>
@@ -133,6 +133,23 @@
           <a data-page="isp-automation" onclick="goto('isp-automation')" class="nav-item"><span data-ico="zap"></span><span class="truncate">Automations</span></a>
           <a data-page="isp-templates" onclick="goto('isp-templates')" class="nav-item"><span data-ico="file"></span><span class="truncate">Templates</span></a>
           <a data-page="isp-outbox" onclick="goto('isp-outbox')" class="nav-item"><span data-ico="send"></span><span class="truncate">Outbox</span></a>
+        </div>
+
+        <!-- INVENTORY & POINT OF SALE -->
+        <div data-sys-nav="inv" class="hidden">
+          <div class="nav-label">Overview</div>
+          <a data-page="inv-overview" onclick="goto('inv-overview')" class="nav-item"><span data-ico="home"></span><span class="truncate">Overview</span></a>
+          <div class="nav-label">Selling</div>
+          <a data-page="inv-pos" onclick="goto('inv-pos')" class="nav-item"><span data-ico="cart"></span><span class="truncate">Point of sale</span></a>
+          <a data-page="inv-sales" onclick="goto('inv-sales')" class="nav-item"><span data-ico="receipt"></span><span class="truncate">Sales</span></a>
+          <div class="nav-label">Stock</div>
+          <a data-page="inv-stock" onclick="goto('inv-stock')" class="nav-item"><span data-ico="box"></span><span class="truncate">Stock</span><span id="invBadgeLow" class="nav-count hidden">0</span></a>
+          <a data-page="inv-products" onclick="goto('inv-products')" class="nav-item"><span data-ico="tag"></span><span class="truncate">Products</span></a>
+          <a data-page="inv-transfers" onclick="goto('inv-transfers')" class="nav-item"><span data-ico="swap"></span><span class="truncate">Transfers</span><span id="invBadgeTransfers" class="nav-count urgent hidden">0</span></a>
+          <a data-page="inv-issued" onclick="goto('inv-issued')" class="nav-item"><span data-ico="wrench"></span><span class="truncate">Issued to staff</span><span id="invBadgeIssued" class="nav-count hidden">0</span></a>
+          <a data-page="inv-defects" onclick="goto('inv-defects')" class="nav-item"><span data-ico="alert"></span><span class="truncate">Defects &amp; returns</span><span id="invBadgeDefects" class="nav-count urgent hidden">0</span></a>
+          <div class="nav-label">Records</div>
+          <a data-page="inv-moves" onclick="goto('inv-moves')" class="nav-item"><span data-ico="pulse"></span><span class="truncate">Stock movements</span></a>
         </div>
       </nav>
         <div class="side-foot shrink-0">PcByte Computers Corp.<br><span class="opacity-70">We make it happen</span></div>
@@ -479,9 +496,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="alerts.js?v=24"></script>
-<script src="auth.js?v=24"></script>
+<script src="auth.js?v=26"></script>
 <script src="payroll-core.js?v=24"></script>
-<script src="admin-disputes.js?v=24"></script>
+<script src="admin-disputes.js?v=25"></script>
 <script src="dashboard.js?v=24"></script>
 <script src="systems-ui.js?v=24"></script>
 <script src="tickets.js?v=24"></script>
@@ -489,7 +506,8 @@
 <script src="isp.js?v=24"></script>
 <script src="isp-soa.js?v=24"></script>
 <script src="isp-support.js?v=24"></script>
-<script src="app.js?v=24"></script>
+<script src="inventory.js?v=27"></script>
+<script src="app.js?v=29"></script>
 
 </body>
 </html>
