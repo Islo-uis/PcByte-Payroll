@@ -2,7 +2,8 @@
    Sign-in for everyone, by Employee ID + PIN.
    After sign-in, a launcher shows what this person can open:
    their own timesheet and pay (everyone), and the office systems
-   an admin has given them (Payroll, Tickets, Internet).
+   an admin has given them (Payroll, Tickets, Internet, Inventory).
+   Someone with only the portal skips the launcher and lands on it.
    A staff username sign-in remains for setup accounts that are
    not tied to an employee.
    ============================================================ */
@@ -11,7 +12,8 @@ var LOCK_KEY = 'paytrack_emp_lock';
 var APP_INFO = {
   payroll: { name: 'Payroll', desc: 'Payroll, timesheets, leave and pay disputes', home: 'dashboard', icon: 'cash' },
   tickets: { name: 'Tickets', desc: 'Task ticketing for the team', home: 'tk-inbox', icon: 'ticket' },
-  isp: { name: 'Internet', desc: 'Subscribers, billing, SMS and email', home: 'isp-overview', icon: 'wifi' }
+  isp: { name: 'Internet', desc: 'Subscribers, billing, SMS and email', home: 'isp-overview', icon: 'wifi' },
+  inv: { name: 'Inventory', desc: 'Stock, point of sale and transfers', home: 'inv-overview', icon: 'box' }
 };
 
 function getLocks() { try { return JSON.parse(localStorage.getItem(LOCK_KEY) || '{}'); } catch (e) { return {}; } }
@@ -96,8 +98,9 @@ function showLauncher() {
   var emp = signedInEmployee(), u = currentUser();
   if (!emp && !u) { showSignin(); return; }
   var systems = u ? userSystems(u) : [];
-  // Only the portal: go straight there
-  if (emp && !systems.length) { window.location.href = 'employee.html'; return; }
+  // Only the portal (timesheet and pay): skip the launcher and go straight there.
+  // replace() keeps the sign-in page out of history, so Back does not bounce through it.
+  if (emp && !systems.length) { window.location.replace('employee.html'); return; }
   var name = emp ? emp.name : u.name;
   document.getElementById('launchHello').textContent = 'Hi, ' + name.split(' ')[0];
   document.getElementById('launchSub').textContent = (emp ? emp.empId + ' · ' : '') + (u ? roleLabelOf(u) : 'Employee') + (u && u.role !== 'admin' && u.branchId ? ' · ' + getBranchName(u.branchId) : '');
@@ -141,7 +144,7 @@ function signOutAll() {
 async function resetDemoData() {
   var ok = await confirmDialog(
     'Reset demo data?',
-    'This deletes every branch, user, employee, ticket, subscriber, attendance record and log in this browser. Only affects this browser.',
+    'This deletes every branch, user, employee, ticket, subscriber, product, sale, attendance record and log in this browser. Only affects this browser.',
     { danger: true, confirmText: 'Reset everything' }
   );
   if (!ok) return;

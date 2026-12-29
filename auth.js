@@ -19,6 +19,7 @@ var state = {
   adjustments: [],
   tickets: [],
   isp: null,
+  inv: null,
   settings: { theme: 'light', currency: '₱', grace: 0, absentRule: 'full_day', company: '', disputeSlaDays: 5, disputeWindowDays: 60 }
 };
 var STORE_KEY = 'paytrack_crm_v3';
@@ -92,6 +93,7 @@ function loadState() {
         state.adjustments = p.adjustments || [];
         state.tickets = p.tickets || [];
         state.isp = p.isp || null;
+        state.inv = p.inv || null;
         state.tkDispatch = p.tkDispatch || null;
         state.settings = p.settings || state.settings;
       }
@@ -222,13 +224,16 @@ function isAdmin() { var u = currentUser(); return !!(u && u.role === 'admin'); 
      role 'employee'   → portal only, plus any apps assigned
      role 'supervisor' → Payroll for their branch, plus apps assigned
      role 'admin'      → every system, all branches
-   apps: extra systems, e.g. ['tickets', 'isp'].
+   apps: extra systems, e.g. ['tickets', 'isp', 'inv'].
    Signing in with an Employee ID creates or updates a linked staff
    account (users[].empLink) so the office screens can scope by branch. */
 var ACCESS_ROLES = { employee: 'Employee', supervisor: 'Supervisor', admin: 'Admin' };
-var OFFICE_SYSTEMS = ['payroll', 'tickets', 'isp'];
-var SYSTEM_LABELS = { payroll: 'Payroll', tickets: 'Tickets', isp: 'Internet' };
-function empAccess(e) { var a = (e && e.access) || {}; return { role: a.role || 'employee', apps: (a.apps || []).slice() }; }
+var OFFICE_SYSTEMS = ['payroll', 'tickets', 'isp', 'inv'];
+var SYSTEM_LABELS = { payroll: 'Payroll', tickets: 'Tickets', isp: 'Internet', inv: 'Inventory' };
+/* Inventory has its own job roles, as in the PcByte Inventory system:
+   cashier sells; stockman runs stock; viewer only looks. Admins do everything. */
+var INV_ROLES = { cashier: 'Cashier', stockman: 'Stockman', viewer: 'Viewer' };
+function empAccess(e) { var a = (e && e.access) || {}; return { role: a.role || 'employee', apps: (a.apps || []).slice(), invRole: INV_ROLES[a.invRole] ? a.invRole : 'stockman' }; }
 function empSystems(e) {
   var a = empAccess(e);
   if (a.role === 'admin') return OFFICE_SYSTEMS.slice();
@@ -252,7 +257,7 @@ function syncEmpUser(e) {
   u.name = e.name; u.username = e.empId; u.password = '';
   u.role = a.role === 'admin' ? 'admin' : a.role === 'supervisor' ? 'branch' : 'staff';
   u.branchId = u.role === 'admin' ? null : e.branchId;
-  u.apps = sys; u.status = 'active';
+  u.apps = sys; u.invRole = a.invRole; u.status = 'active';
   return u;
 }
 /* A supervisor's or admin's own timesheet, leave and pay stay separate from
@@ -271,10 +276,35 @@ function roleLabelOf(u) {
 }
 /* One-time: give the demo employees different access so the flows can be tried */
 function migrateAccess() {
-  if (state.settings.accessV1) return;
+  if (state.settings.accessV1) { migrateAccessInv(); migrateAccessInvRoles(); return; }
   var demo = { 'EMP-0002': { role: 'admin', apps: [] }, 'EMP-0001': { role: 'supervisor', apps: ['tickets'] }, 'EMP-0003': { role: 'employee', apps: ['isp'] } };
   state.employees.forEach(function (e) { if (!e.access) e.access = demo[e.empId] || { role: 'employee', apps: [] }; syncEmpUser(e); });
   state.settings.accessV1 = true;
+  saveState();
+  migrateAccessInv();
+  migrateAccessInvRoles();
+}
+/* One-time: Inventory arrived later. Give the demo supervisor and employee
+   Inventory too, so the stock and point-of-sale flows can be tried. */
+function migrateAccessInv() {
+  if (state.settings.accessInv) return;
+  state.employees.forEach(function (e) {
+    if ((e.empId === 'EMP-0001' || e.empId === 'EMP-0003') && e.access && (e.access.apps || []).indexOf('inv') < 0) {
+      e.access.apps = (e.access.apps || []).concat(['inv']); syncEmpUser(e);
+    }
+  });
+  state.settings.accessInv = true;
+  saveState();
+}
+/* One-time: Inventory roles. The demo employee works the till as a cashier. */
+function migrateAccessInvRoles() {
+  if (state.settings.accessInvRoles) return;
+  state.employees.forEach(function (e) {
+    if (!e.access) return;
+    if (!e.access.invRole) e.access.invRole = e.empId === 'EMP-0003' ? 'cashier' : 'stockman';
+    syncEmpUser(e);
+  });
+  state.settings.accessInvRoles = true;
   saveState();
 }
 function requireAdmin() {
